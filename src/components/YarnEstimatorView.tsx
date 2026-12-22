@@ -1,6 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { Calculator, Play, RotateCcw, Ruler } from 'lucide-react';
+import { Calculator, CheckCircle2, Play, RotateCcw, Ruler } from 'lucide-react';
 import type { Translations } from '../lib/i18n';
+import {
+  GARMENT_SIZE_MULTIPLIERS,
+  computeGarmentMaterials,
+} from '../lib/patternIntelligence';
 import {
   DEFAULT_YARN_INPUT,
   YARN_PRESETS,
@@ -10,6 +14,7 @@ import {
 } from '../lib/yarnEstimator';
 import type {
   DimensionUnit,
+  SizePresetKey,
   StitchTypeKey,
   YarnEstimateInput,
   YarnWeightKey,
@@ -67,9 +72,22 @@ export const YarnEstimatorView: React.FC<YarnEstimatorViewProps> = ({
   const [activePreset, setActivePreset] = useState<YarnPreset['key'] | null>(
     initialYarnWeight ? null : 'scarf'
   );
+  const [garmentSize, setGarmentSize] = useState<SizePresetKey>('m');
   const [projectName, setProjectName] = useState(initialTitle ?? '');
 
   const result = useMemo(() => estimateYarnMeterage(input), [input]);
+  const hookDisplay = initialHookSize || DEFAULT_HOOK_BY_WEIGHT[input.yarnWeight];
+  const materials = useMemo(
+    () =>
+      computeGarmentMaterials(
+        activePreset,
+        input.yarnWeight,
+        hookDisplay,
+        result.totalStitches,
+        input.pieces
+      ),
+    [activePreset, input.yarnWeight, hookDisplay, result.totalStitches, input.pieces]
+  );
 
   const baseShare = result.totalMeters > 0 ? Math.min(100, (result.baseMeters / result.totalMeters) * 100) : 100;
   const bufferShare = Math.max(0, 100 - baseShare);
@@ -108,6 +126,7 @@ export const YarnEstimatorView: React.FC<YarnEstimatorViewProps> = ({
 
   const applyPreset = (preset: YarnPreset) => {
     setActivePreset(preset.key);
+    setGarmentSize('m');
     setMeasuredRaw('');
     setInput((prev) => ({
       ...prev,
@@ -125,6 +144,19 @@ export const YarnEstimatorView: React.FC<YarnEstimatorViewProps> = ({
       measuredSwatchMeters: undefined,
     }));
     setProjectName(t.estimator.presets[preset.key]);
+  };
+
+  const applyGarmentSize = (nextSize: SizePresetKey) => {
+    if (nextSize === garmentSize) return;
+    const prevMult = GARMENT_SIZE_MULTIPLIERS[garmentSize] ?? 1;
+    const nextMult = GARMENT_SIZE_MULTIPLIERS[nextSize] ?? 1;
+    const ratio = nextMult / prevMult;
+    setGarmentSize(nextSize);
+    setInput((prev) => ({
+      ...prev,
+      width: Math.max(1, Math.round(prev.width * ratio * 10) / 10),
+      length: Math.max(1, Math.round(prev.length * (1 + (ratio - 1) * 0.65) * 10) / 10),
+    }));
   };
 
   const handleMeasuredChange = (raw: string) => {
@@ -242,6 +274,26 @@ export const YarnEstimatorView: React.FC<YarnEstimatorViewProps> = ({
                 </button>
               );
             })}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 pt-2">
+            <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F5F3F7]/55 mr-1">
+              {t.estimator.sizeQuickLabel}:
+            </span>
+            {(['xs', 's', 'm', 'l', 'xl'] as SizePresetKey[]).map((sz) => (
+              <button
+                key={sz}
+                type="button"
+                data-testid={`estimator-size-${sz}`}
+                onClick={() => applyGarmentSize(sz)}
+                className={`min-h-[30px] min-w-[40px] px-2.5 rounded-[4px] font-mono text-[11px] font-bold uppercase border transition cursor-pointer ${
+                  garmentSize === sz
+                    ? 'bg-[#00F5A0] border-[#00F5A0] text-[#0F0E13]'
+                    : 'bg-[#111018] border-white/[0.08] text-[#F5F3F7]/70 hover:border-white/30 hover:text-white'
+                }`}
+              >
+                {sz.toUpperCase()}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -588,11 +640,37 @@ export const YarnEstimatorView: React.FC<YarnEstimatorViewProps> = ({
           </div>
         </div>
 
-        <p className="text-xs text-[#F5F3F7]/55 leading-relaxed border-t border-white/[0.08] pt-3">
-          {result.usedMeasuredSwatch
-            ? t.estimator.formulaNoteExact
-            : t.estimator.formulaNoteEstimated}
-        </p>
+        {/* Materials Checklist */}
+        <div
+          data-testid="estimator-materials-list"
+          className="border-t border-white/[0.08] pt-4 space-y-2.5"
+        >
+          <h3 className="font-mono text-[11px] font-bold uppercase tracking-[0.08em] text-[#F5F3F7]/80">
+            {t.estimator.materialsTitle}
+          </h3>
+          <ul className="space-y-1.5 text-xs">
+            {materials.map((item) => (
+              <li
+                key={item.key}
+                className="flex items-center justify-between gap-3 rounded-[4px] bg-[#111018] border border-white/[0.06] px-3 py-2"
+              >
+                <span className="inline-flex items-center gap-2 text-[#F5F3F7]/85 min-w-0">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-[#00F5A0] shrink-0" />
+                  <span>{t.estimator.materials[item.key]}</span>
+                </span>
+                <span className="font-mono text-[11px] text-[#FF2E93] font-bold shrink-0">
+                  {item.key === 'bagLining' ? `0.5–0.7 ${t.estimator.unitMeters}` : item.qty}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-[11px] text-[#F5F3F7]/50 leading-relaxed pt-1">
+            {result.usedMeasuredSwatch
+              ? t.estimator.formulaNoteExact
+              : t.estimator.formulaNoteEstimated}{' '}
+            {t.estimator.recalcDeltaHint}
+          </p>
+        </div>
 
         {/* Create & Start Project CTA */}
         <form

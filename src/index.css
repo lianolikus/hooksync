@@ -83,5 +83,31 @@
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 46, 147, 0.55);
+  background: rgba(255, 255, 255, 0.55);
 }
+
+@media print {
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #111111 !important;
+    color-scheme: light !important;
+  }
+  header,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+  .print-only-sheet {
+    display: block !important;
+    background: #FFFFFF !important;
+    color: #111111 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  main {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+}
+

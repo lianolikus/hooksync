@@ -4,13 +4,17 @@ import {
   Check,
   ImagePlus,
   Loader2,
+  MessageSquare,
   Palette,
+  Scale,
   Scissors,
+  Send,
   Trash2,
 } from 'lucide-react';
 import type { Translations } from '../lib/i18n';
+import { deriveRescueVerdict } from '../lib/patternTools';
 import { RESCUE_DEMO_IMAGE } from '../lib/seedData';
-import type { CrochetProject, Language, RescueReport } from '../types/hooksync';
+import type { ChatTurn, CrochetProject, Language, RescueReport } from '../types/hooksync';
 
 interface RescueViewProps {
   t: Translations;
@@ -18,6 +22,7 @@ interface RescueViewProps {
   projects: CrochetProject[];
   rescues: RescueReport[];
   onSaveRescue: (report: RescueReport) => void;
+  onUpdateRescue: (report: RescueReport) => void;
   onDeleteRescue: (id: string) => void;
 }
 
@@ -27,6 +32,7 @@ export const RescueView: React.FC<RescueViewProps> = ({
   projects,
   rescues,
   onSaveRescue,
+  onUpdateRescue,
   onDeleteRescue,
 }) => {
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
@@ -39,6 +45,9 @@ export const RescueView: React.FC<RescueViewProps> = ({
     rescues[0] ?? null
   );
   const [savedNotice, setSavedNotice] = useState(false);
+  const [followupInput, setFollowupInput] = useState('');
+  const [followupBusy, setFollowupBusy] = useState(false);
+  const [followupError, setFollowupError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -141,9 +150,71 @@ export const RescueView: React.FC<RescueViewProps> = ({
     window.setTimeout(() => setSavedNotice(false), 2600);
   };
 
+  const handleFollowup = async (rawQuestion: string) => {
+    const q = rawQuestion.trim();
+    if (!q || !activeReport || followupBusy) return;
+    setFollowupError(null);
+    const existingTurns = activeReport.followUps ?? [];
+    const userTurn: ChatTurn = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      text: q,
+      createdAt: new Date().toISOString(),
+    };
+    const nextWithUser: RescueReport = {
+      ...activeReport,
+      followUps: [...existingTurns, userTurn],
+    };
+    setActiveReport(nextWithUser);
+    setFollowupInput('');
+    setFollowupBusy(true);
+
+    try {
+      const resp = await fetch('/api/rescue/followup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reportSummary: activeReport.summary,
+          errorsSummary: activeReport.errors
+            .map((e) => `${e.type} (${e.location}): ${e.explanation}`)
+            .join('; '),
+          unravelSummary: `${activeReport.unravelPlan.rowsToUnravel} rows / ${activeReport.unravelPlan.stitchesToUnravel} stitches. Marker: ${activeReport.unravelPlan.safeStopMarker}`,
+          twistsSummary: activeReport.creativeTwists.map((tw) => tw.title).join(', '),
+          history: existingTurns.slice(-8).map((turn) => ({ role: turn.role, text: turn.text })),
+          question: q,
+          language: lang,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        setFollowupError(data.error || t.common.errorGeneric);
+        return;
+      }
+      const assistantTurn: ChatTurn = {
+        id: `a-${Date.now()}`,
+        role: 'assistant',
+        text: String(data.reply || ''),
+        createdAt: new Date().toISOString(),
+      };
+      const updatedReport: RescueReport = {
+        ...nextWithUser,
+        followUps: [...(nextWithUser.followUps ?? []), assistantTurn],
+      };
+      setActiveReport(updatedReport);
+      if (rescues.some((r) => r.id === updatedReport.id)) {
+        onUpdateRescue(updatedReport);
+      }
+    } catch {
+      setFollowupError(t.common.errorGeneric);
+    } finally {
+      setFollowupBusy(false);
+    }
+  };
+
   const isAlreadySaved = activeReport
     ? rescues.some((r) => r.id === activeReport.id)
     : false;
+  const activeVerdict = activeReport ? deriveRescueVerdict(activeReport) : null;
 
   return (
     <div className="space-y-6">
@@ -326,6 +397,66 @@ export const RescueView: React.FC<RescueViewProps> = ({
                 )}
               </div>
 
+              {activeVerdict && (
+                <div
+                  data-testid="rescue-verdict-card"
+                  className={`rounded-[8px] border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    activeVerdict.decision === 'frog'
+                      ? 'border-[#FF4D6D]/45 bg-[#FF4D6D]/[0.08]'
+                      : activeVerdict.decision === 'keep'
+                      ? 'border-[#00F5A0]/45 bg-[#00F5A0]/[0.08]'
+                      : 'border-[#FFB020]/45 bg-[#FFB020]/[0.08]'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <p
+                      className={`font-mono text-[11px] font-bold uppercase tracking-[0.08em] inline-flex items-center gap-1.5 ${
+                        activeVerdict.decision === 'frog'
+                          ? 'text-[#FF4D6D]'
+                          : activeVerdict.decision === 'keep'
+                          ? 'text-[#00F5A0]'
+                          : 'text-[#FFB020]'
+                      }`}
+                    >
+                      <Scale className="w-3.5 h-3.5" />
+                      <span>
+                        {t.rescue.verdictTitle}:{' '}
+                        {activeVerdict.decision === 'frog'
+                          ? t.rescue.verdictFrog
+                          : activeVerdict.decision === 'keep'
+                          ? t.rescue.verdictKeep
+                          : t.rescue.verdictHybrid}
+                      </span>
+                    </p>
+                    <p className="text-sm text-white font-medium">{activeVerdict.headline}</p>
+                    <p className="text-xs text-[#F5F3F7]/75 leading-relaxed">
+                      {activeVerdict.reason}
+                    </p>
+                  </div>
+                  <div className="shrink-0 space-y-1 sm:text-right">
+                    <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F5F3F7]/60 block">
+                      {t.rescue.effortLabel}
+                    </span>
+                    <div className="flex sm:justify-end gap-1" aria-label={`${activeVerdict.effortScore}/5`}>
+                      {[1, 2, 3, 4, 5].map((dot) => (
+                        <span
+                          key={dot}
+                          className={`w-2.5 h-2.5 rounded-[2px] ${
+                            dot <= activeVerdict.effortScore
+                              ? activeVerdict.decision === 'frog'
+                                ? 'bg-[#FF4D6D]'
+                                : activeVerdict.decision === 'keep'
+                                ? 'bg-[#00F5A0]'
+                                : 'bg-[#FFB020]'
+                              : 'bg-white/[0.14]'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {activeReport.imagePreview && (
                 <div className="rounded-[8px] overflow-hidden border border-white/[0.08] bg-[#111018] max-h-[260px]">
                   <img
@@ -432,6 +563,90 @@ export const RescueView: React.FC<RescueViewProps> = ({
                   {t.rescue.preventionTitle}:
                 </span>
                 {activeReport.preventionTip}
+              </div>
+
+              {/* Multi-Turn Follow-Up Q&A */}
+              <div className="pt-4 border-t border-white/[0.08] space-y-3">
+                <h3 className="font-display text-base font-bold text-white flex items-center gap-2">
+                  <MessageSquare className="w-4 h-4 text-[#FF2E93]" />
+                  <span>{t.rescue.followupTitle}</span>
+                </h3>
+
+                {(activeReport.followUps ?? []).length > 0 && (
+                  <div className="space-y-2 max-h-[240px] overflow-y-auto pr-1">
+                    {(activeReport.followUps ?? []).map((turn) => (
+                      <div
+                        key={turn.id}
+                        className={`rounded-[6px] p-3 text-sm leading-relaxed border ${
+                          turn.role === 'user'
+                            ? 'bg-[#1F1D2B] border-white/[0.1] text-white ml-6'
+                            : 'bg-[#111018] border-[#00F5A0]/25 text-[#F5F3F7] mr-6'
+                        }`}
+                      >
+                        <span
+                          className={`font-mono text-[10px] uppercase font-bold block mb-1 ${
+                            turn.role === 'user' ? 'text-[#FF2E93]' : 'text-[#00F5A0]'
+                          }`}
+                        >
+                          {turn.role === 'user' ? t.tracker.chatYou : t.tracker.chatCoach}
+                        </span>
+                        <p>{turn.text}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-1.5">
+                  {t.rescue.followupQuick.map((q) => (
+                    <button
+                      key={q}
+                      type="button"
+                      disabled={followupBusy}
+                      onClick={() => handleFollowup(q)}
+                      className="min-h-[32px] px-2.5 py-1 rounded-[4px] bg-[#1F1D2B] border border-white/[0.08] text-xs text-[#F5F3F7]/80 hover:border-[#FF2E93] hover:text-white transition cursor-pointer text-left"
+                    >
+                      {q}
+                    </button>
+                  ))}
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    handleFollowup(followupInput);
+                  }}
+                  className="flex gap-2"
+                >
+                  <input
+                    type="text"
+                    data-testid="rescue-followup-input"
+                    value={followupInput}
+                    onChange={(e) => setFollowupInput(e.target.value)}
+                    placeholder={t.rescue.followupPlaceholder}
+                    className="flex-1 min-w-0 min-h-[40px] rounded-[4px] border border-white/[0.08] bg-[#1A1824] px-3 text-sm text-white placeholder:text-[#F5F3F7]/35 focus:border-[#FF2E93] outline-none"
+                  />
+                  <button
+                    type="submit"
+                    data-testid="rescue-followup-send"
+                    disabled={followupBusy || !followupInput.trim()}
+                    className="min-h-[40px] px-4 rounded-[4px] bg-[#FF2E93] text-white font-mono text-[11px] font-bold uppercase tracking-[0.05em] inline-flex items-center gap-1.5 hover:bg-[#E01F7D] disabled:opacity-45 transition shrink-0 cursor-pointer"
+                  >
+                    {followupBusy ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Send className="w-3.5 h-3.5" />
+                    )}
+                    <span className="hidden sm:inline">
+                      {followupBusy ? t.rescue.followupThinking : t.rescue.followupSend}
+                    </span>
+                  </button>
+                </form>
+
+                {followupError && (
+                  <p role="alert" className="text-xs text-[#FF85A1]">
+                    {followupError}
+                  </p>
+                )}
               </div>
             </div>
           )}

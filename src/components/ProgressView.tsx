@@ -1,15 +1,18 @@
-import React, { useState } from 'react';
-import { Cloud, CloudOff, Plus, Trash2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { Clock, Cloud, CloudOff, Plus, Trash2, Zap } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { Translations } from '../lib/i18n';
+import { computeSessionStats, formatDuration } from '../lib/patternTools';
 import { computeProjectProgress } from '../lib/stitchEngine';
-import type { CrochetProject, RescueReport } from '../types/hooksync';
+import type { CrochetProject, CrochetSession, Language, RescueReport } from '../types/hooksync';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface ProgressViewProps {
   t: Translations;
+  lang: Language;
   projects: CrochetProject[];
   rescues: RescueReport[];
+  sessions: CrochetSession[];
   user: User | null;
   syncing: boolean;
   syncError: string | null;
@@ -22,8 +25,10 @@ interface ProgressViewProps {
 
 export const ProgressView: React.FC<ProgressViewProps> = ({
   t,
+  lang,
   projects,
   rescues,
+  sessions,
   user,
   syncing,
   syncError,
@@ -40,6 +45,11 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
   const totalStitches = projects.reduce((sum, p) => sum + p.totalStitchesLogged, 0);
   const totalRowsDone = projects.reduce((sum, p) => sum + p.completedRows.length, 0);
   const totalRescues = rescues.length;
+  const sessionStats = useMemo(() => computeSessionStats(sessions), [sessions]);
+  const maxChartSpm = Math.max(
+    10,
+    ...sessionStats.recentSessions.map((s) => s.avgSpm)
+  );
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -105,6 +115,78 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           </div>
         ))}
       </div>
+
+      {/* Pace & Session Duration Chart */}
+      <section
+        data-testid="pace-chart-section"
+        className="bg-[#16151E] border border-white/[0.08] rounded-[10px] p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
+          <h2 className="font-display text-[1.05rem] font-bold text-white flex items-center gap-2">
+            <Zap className="w-4 h-4 text-[#00F5A0]" />
+            <span>{t.progress.paceChartTitle}</span>
+          </h2>
+          <div className="flex flex-wrap gap-4 font-mono text-xs tabular-nums">
+            <span className="inline-flex items-center gap-1.5 text-[#F5F3F7]/75">
+              <Clock className="w-3.5 h-3.5 text-[#FF2E93]" />
+              {t.progress.totalTimeLabel}:{' '}
+              <strong className="text-white">{formatDuration(sessionStats.totalDurationSec)}</strong>
+            </span>
+            <span className="text-[#F5F3F7]/75">
+              {t.progress.avgPaceLabel}:{' '}
+              <strong className="text-[#00F5A0]">
+                {sessionStats.avgSpm} {t.tracker.spmUnit}
+              </strong>
+            </span>
+            <span className="text-[#F5F3F7]/75">
+              {t.progress.bestPaceLabel}:{' '}
+              <strong className="text-white">
+                {sessionStats.bestSpm} {t.tracker.spmUnit}
+              </strong>
+            </span>
+            <span className="text-[#F5F3F7]/65">
+              {t.progress.sessionsCountLabel}: <strong className="text-white">{sessions.length}</strong>
+            </span>
+          </div>
+        </div>
+
+        {sessionStats.recentSessions.length === 0 ? (
+          <p className="text-sm text-[#F5F3F7]/60 py-6 text-center">
+            {t.progress.paceChartEmpty}
+          </p>
+        ) : (
+          <div className="grid grid-flow-col auto-cols-fr gap-2 sm:gap-3 items-end h-[148px] pt-4">
+            {sessionStats.recentSessions.map((sess) => {
+              const barPct = Math.max(12, Math.round((sess.avgSpm / maxChartSpm) * 100));
+              const localeTag = lang === 'ru' ? 'ru-RU' : lang === 'uk' ? 'uk-UA' : 'en-US';
+              const shortDate = new Date(sess.endedAt).toLocaleDateString(localeTag, {
+                month: 'short',
+                day: 'numeric',
+              });
+              return (
+                <div
+                  key={sess.id}
+                  title={`${sess.projectTitle} · ${sess.stitchesLogged} st · ${formatDuration(sess.durationSec)}`}
+                  className="flex flex-col items-center gap-1.5 h-full justify-end min-w-0"
+                >
+                  <span className="font-mono text-[10px] font-bold text-[#00F5A0] tabular-nums">
+                    {sess.avgSpm}
+                  </span>
+                  <div className="w-full max-w-[44px] flex-1 flex items-end bg-white/[0.04] rounded-[3px] overflow-hidden">
+                    <div
+                      className="w-full bg-gradient-to-t from-[#FF2E93] to-[#FF6EB4] rounded-t-[3px] transition-all duration-300"
+                      style={{ height: `${barPct}%` }}
+                    />
+                  </div>
+                  <span className="font-mono text-[10px] text-[#F5F3F7]/55 truncate max-w-full">
+                    {shortDate}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       {/* Workspace Grid: Projects + Quick Add | Sync + Mobile App */}
       <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-6 items-start">

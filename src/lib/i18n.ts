@@ -86,6 +86,16 @@ export interface Translations {
     spokenUndo: string;
     spokenNextRow: (row: number) => string;
     spokenRowComplete: (row: number) => string;
+    clearChat: string;
+    chatYou: string;
+    chatCoach: string;
+    timerTitle: string;
+    timerStart: string;
+    timerPause: string;
+    timerSave: string;
+    timerReset: string;
+    timerSaved: string;
+    timerStitchesLabel: string;
   };
   rescue: {
     title: string;
@@ -127,6 +137,16 @@ export interface Translations {
       bold: string;
     };
     errorImageRequired: string;
+    verdictTitle: string;
+    verdictFrog: string;
+    verdictKeep: string;
+    verdictHybrid: string;
+    effortLabel: string;
+    followupTitle: string;
+    followupPlaceholder: string;
+    followupSend: string;
+    followupThinking: string;
+    followupQuick: string[];
   };
   patterns: {
     title: string;
@@ -187,6 +207,90 @@ export interface Translations {
     readStep: string;
     startTracking: string;
     deletePattern: string;
+    editBtn: string;
+    saveChangesBtn: string;
+    addRowBtn: string;
+    removeRowBtn: string;
+    scaleBtn: string;
+    scaleTitle: string;
+    scaleSubtitle: string;
+    sizePresetLabel: string;
+    baseGaugeLabel: string;
+    newGaugeLabel: string;
+    scaleStitchesPer10: string;
+    scaleRowsPer10: string;
+    scaleRowCountToggle: string;
+    scalePreviewLabel: string;
+    applyScaleBtn: string;
+    saveScaledCopyBtn: string;
+    exportBtn: string;
+    exportTitle: string;
+    printPdfBtn: string;
+    downloadMdBtn: string;
+    copyMdBtn: string;
+    copiedNotice: string;
+    rowInstructionLabel: string;
+    rowRecoveryLabel: string;
+    scaledCopySuffix: string;
+    auditBtn: string;
+    auditTitle: string;
+    auditSubtitle: string;
+    auditRunAiBtn: string;
+    auditRunning: string;
+    auditStatusReady: string;
+    auditStatusCheck: string;
+    auditStatusFix: string;
+    auditScoreLabel: string;
+    auditNoIssues: string;
+    auditMathTag: string;
+    auditAiTag: string;
+    auditSuggestionLabel: string;
+    auditRowTag: string;
+    explainBtn: string;
+    explainTitle: string;
+    explainLoading: string;
+    explainSummaryLabel: string;
+    explainStepsLabel: string;
+    explainCountLabel: string;
+    explainWatchOutLabel: string;
+    explainExpectedTotal: string;
+    explainCustomTitle: string;
+    explainCustomPlaceholder: string;
+    explainCustomBtn: string;
+    scaleModePreset: string;
+    scaleModeCustom: string;
+    baseWidthLabel: string;
+    targetWidthLabel: string;
+    baseLengthLabel: string;
+    targetLengthLabel: string;
+    shapingAdjustedLabel: string;
+    sizeWarningTitle: string;
+    warnLargeScale: string;
+    warnShapingRisk: string;
+    warnAspectDrift: string;
+    warnSymmetryShift: string;
+    journalBtn: string;
+    journalTitle: string;
+    journalSubtitle: string;
+    journalSaveBtn: string;
+    journalAddPhoto: string;
+    journalPhotoAttached: string;
+    journalGaugeLabel: string;
+    journalGaugePlaceholder: string;
+    journalNoteLabel: string;
+    journalNotePlaceholder: string;
+    journalRestoreBtn: string;
+    journalEmpty: string;
+    journalRestoredNotice: string;
+    journalEvents: {
+      created: string;
+      edited: string;
+      scaled: string;
+      rescued: string;
+      milestone: string;
+      manual: string;
+      restored: string;
+    };
   };
   estimator: {
     title: string;
@@ -248,6 +352,20 @@ export interface Translations {
     stitchesPerRow: string;
     areaLabel: string;
     per10cm: string;
+    sizeQuickLabel: string;
+    recalcDeltaHint: string;
+    materialsTitle: string;
+    materials: {
+      hook: string;
+      markers: string;
+      tapestryNeedle: string;
+      scissors: string;
+      tapeMeasure: string;
+      blockingMats: string;
+      bagLining: string;
+      buttons: string;
+      pomPom: string;
+    };
     baseMeterage: string;
     bufferMeterage: string;
     formulaNoteExact: string;
@@ -293,6 +411,12 @@ export interface Translations {
     installInstalled: string;
     closeBtn: string;
     offlineBanner: string;
+    paceChartTitle: string;
+    paceChartEmpty: string;
+    totalTimeLabel: string;
+    avgPaceLabel: string;
+    bestPaceLabel: string;
+    sessionsCountLabel: string;
   };
   common: {
     errorGeneric: string;
@@ -392,6 +516,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       spokenUndo: 'Последнее действие отменено.',
       spokenNextRow: (row) => `Переходим на ряд ${row}.`,
       spokenRowComplete: (row) => `Отлично! Ряд ${row} завершён.`,
+      clearChat: 'Очистить чат',
+      chatYou: 'Вы',
+      chatCoach: 'HookSync',
+      timerTitle: 'Таймер сессии',
+      timerStart: 'Старт',
+      timerPause: 'Пауза',
+      timerSave: 'Сохранить',
+      timerReset: 'Сброс',
+      timerSaved: 'Сессия сохранена',
+      timerStitchesLabel: 'п. за сессию',
     },
     rescue: {
       title: 'Лаборатория спасения',
@@ -433,6 +567,20 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         bold: 'Смело',
       },
       errorImageRequired: 'Сначала выберите фото или нажмите «Пример ошибки».',
+      verdictTitle: 'Вердикт: распускать или оставить',
+      verdictFrog: 'Лучше распустить',
+      verdictKeep: 'Оставить и обыграть',
+      verdictHybrid: 'Частичный фикс',
+      effortLabel: 'Усилие',
+      followupTitle: 'Уточняющие вопросы по спасению',
+      followupPlaceholder: 'Напр.: «Распустила 2 ряда, осталось 15 петель вместо 16 — как выровнять?»',
+      followupSend: 'Спросить',
+      followupThinking: 'Думаю над решением...',
+      followupQuick: [
+        'Как закрепить петли при роспуске?',
+        'Что делать, если после отката не хватает 1 петли?',
+        'Какой из вариантов декора самый быстрый?',
+      ],
     },
     patterns: {
       title: 'Студия схем',
@@ -493,6 +641,90 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       readStep: 'Озвучить',
       startTracking: 'Запустить голосовой счётчик',
       deletePattern: 'Удалить схему',
+      editBtn: 'Редактировать',
+      saveChangesBtn: 'Сохранить правки',
+      addRowBtn: 'Добавить ряд',
+      removeRowBtn: 'Удалить ряд',
+      scaleBtn: 'Размеры',
+      scaleTitle: 'Масштабирование под ваш образец и размер',
+      scaleSubtitle: 'Сравните плотность исходной схемы с вашим образцом на 10×10 см и выберите нужный размер.',
+      sizePresetLabel: 'Размер',
+      baseGaugeLabel: 'Плотность схемы (10 см)',
+      newGaugeLabel: 'Ваш образец (10 см)',
+      scaleStitchesPer10: 'Петель',
+      scaleRowsPer10: 'Рядов',
+      scaleRowCountToggle: 'Также пересчитать количество рядов',
+      scalePreviewLabel: 'Предпросмотр',
+      applyScaleBtn: 'Применить к схеме',
+      saveScaledCopyBtn: 'Сохранить копией',
+      exportBtn: 'Экспорт / PDF',
+      exportTitle: 'Экспорт и печать схемы',
+      printPdfBtn: 'Печать / Сохранить PDF',
+      downloadMdBtn: 'Скачать Markdown (.md)',
+      copyMdBtn: 'Скопировать текст',
+      copiedNotice: 'Скопировано!',
+      rowInstructionLabel: 'Инструкция ряда',
+      rowRecoveryLabel: 'Подсказка для спасения',
+      scaledCopySuffix: 'размер',
+      auditBtn: 'Проверить схему',
+      auditTitle: 'Предварительная проверка схемы',
+      auditSubtitle: 'Математический контроль петель, прибавок и убавок + глубокая проверка AI на возможные ошибки автора.',
+      auditRunAiBtn: 'Глубокая проверка AI',
+      auditRunning: 'Проверяю схему…',
+      auditStatusReady: 'Готово к вязанию',
+      auditStatusCheck: 'Есть нюансы',
+      auditStatusFix: 'Нужно исправить',
+      auditScoreLabel: 'Надёжность',
+      auditNoIssues: 'Противоречий в подсчётах и переходах между рядами не найдено.',
+      auditMathTag: 'Математика рядов',
+      auditAiTag: 'Проверка AI',
+      auditSuggestionLabel: 'Что проверить',
+      auditRowTag: 'Ряд',
+      explainBtn: 'Объясни',
+      explainTitle: 'Разбор ряда простыми словами',
+      explainLoading: 'Разбираю строчку…',
+      explainSummaryLabel: 'Что это даст в изделии',
+      explainStepsLabel: 'Последовательность действий',
+      explainCountLabel: 'Пример подсчёта петель',
+      explainWatchOutLabel: 'На что обратить внимание',
+      explainExpectedTotal: 'Ожидается петель',
+      explainCustomTitle: 'Объяснить непонятную строчку из PDF или схемы',
+      explainCustomPlaceholder: 'Вставьте любую строчку: напр., *2 сбн, приб, 1 ссн в заднюю петлю* повт. 6 раз (30)',
+      explainCustomBtn: 'Объяснить строчку',
+      scaleModePreset: 'По размеру (XS–XL)',
+      scaleModeCustom: 'Свои мерки (см)',
+      baseWidthLabel: 'Ширина схемы (см)',
+      targetWidthLabel: 'Нужная ширина (см)',
+      baseLengthLabel: 'Длина схемы (см)',
+      targetLengthLabel: 'Нужная длина (см)',
+      shapingAdjustedLabel: 'Скорректировано рядов с приб./уб.',
+      sizeWarningTitle: 'Предупреждение о геометрии изделия',
+      warnLargeScale: 'Масштаб изменился на ~{pct}%. Одного умножения может быть мало: перепроверьте глубину проймы, горловину и посадку.',
+      warnShapingRisk: 'Обнаружены формирующие ряды ({count}). Проверьте распределение прибавок/убавок и линии скоса.',
+      warnAspectDrift: 'Соотношение плотности ширины и высоты сместилось на {pct}% — форма изделия может вытянуться или расшириться.',
+      warnSymmetryShift: 'Чётность петель изменилась в {count} рядах — убедитесь, что раппорт узора остаётся симметричным.',
+      journalBtn: 'История',
+      journalTitle: 'История проекта и журнал изменений',
+      journalSubtitle: 'Сохраняйте фото прогресса, крючок, пряжу, плотность и заметки. Любой момент можно вернуть назад.',
+      journalSaveBtn: 'Сохранить точку',
+      journalAddPhoto: 'Фото прогресса',
+      journalPhotoAttached: 'Фото прикреплено',
+      journalGaugeLabel: 'Плотность (необяз.)',
+      journalGaugePlaceholder: 'Напр., 16×18 / 10 см',
+      journalNoteLabel: 'Заметка / исправления',
+      journalNotePlaceholder: 'Напр., перешла на крючок 4.5 мм, переделала край',
+      journalRestoreBtn: 'Вернуться сюда',
+      journalEmpty: 'Снимков пока нет — сохраните первую контрольную точку.',
+      journalRestoredNotice: 'Проект возвращён к выбранному состоянию (текущее сохранено в журнал).',
+      journalEvents: {
+        created: 'Создан',
+        edited: 'Изменён',
+        scaled: 'Масштаб',
+        rescued: 'Спасение',
+        milestone: 'Прогресс',
+        manual: 'Снимок',
+        restored: 'Откат',
+      },
     },
     estimator: {
       title: 'Калькулятор пряжи',
@@ -554,6 +786,20 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       stitchesPerRow: 'Петель в ряду',
       areaLabel: 'Площадь',
       per10cm: 'На 10×10 см',
+      sizeQuickLabel: 'Быстрый размер',
+      recalcDeltaHint: 'При смене размера или пряжи пересчёт выполняется мгновенно.',
+      materialsTitle: 'Чек-лист материалов',
+      materials: {
+        hook: 'Крючок',
+        markers: 'Маркеры петель',
+        tapestryNeedle: 'Игла для пряжи',
+        scissors: 'Ножницы',
+        tapeMeasure: 'Сантиметровая лента',
+        blockingMats: 'Коврики для блокировки',
+        bagLining: 'Ткань для подкладки',
+        buttons: 'Пуговицы',
+        pomPom: 'Помпон',
+      },
       baseMeterage: 'Основное полотно',
       bufferMeterage: 'Запас',
       formulaNoteExact: 'Точный пересчёт по площади на основе измеренного вами метража образца.',
@@ -599,6 +845,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       installInstalled: 'HookSync уже установлен как приложение.',
       closeBtn: 'Закрыть',
       offlineBanner: 'Офлайн-режим — изменения сохраняются на устройстве',
+      paceChartTitle: 'Темп и длительность сессий',
+      paceChartEmpty: 'Запустите таймер сессии в трекере и сохраните первую тренировку — здесь появится график вашего темпа.',
+      totalTimeLabel: 'Время в работе',
+      avgPaceLabel: 'Средний темп',
+      bestPaceLabel: 'Рекорд',
+      sessionsCountLabel: 'Сессий',
     },
     common: {
       errorGeneric: 'Произошла ошибка. Попробуйте ещё раз.',
@@ -697,6 +949,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       spokenUndo: 'Останню дію скасовано.',
       spokenNextRow: (row) => `Переходимо до ряду ${row}.`,
       spokenRowComplete: (row) => `Чудово! Ряд ${row} завершено.`,
+      clearChat: 'Очистити чат',
+      chatYou: 'Ви',
+      chatCoach: 'HookSync',
+      timerTitle: 'Таймер сесії',
+      timerStart: 'Старт',
+      timerPause: 'Пауза',
+      timerSave: 'Зберегти',
+      timerReset: 'Скинути',
+      timerSaved: 'Сесію збережено',
+      timerStitchesLabel: 'п. за сесію',
     },
     rescue: {
       title: 'Лабораторія порятунку',
@@ -738,6 +1000,20 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         bold: 'Сміливо',
       },
       errorImageRequired: 'Спочатку виберіть фото або натисніть «Приклад помилки».',
+      verdictTitle: 'Вердикт: розпускати чи залишити',
+      verdictFrog: 'Краще розпустити',
+      verdictKeep: 'Залишити й обіграти',
+      verdictHybrid: 'Частковий фікс',
+      effortLabel: 'Зусилля',
+      followupTitle: 'Уточнювальні запитання щодо порятунку',
+      followupPlaceholder: 'Напр.: «Розпустила 2 ряди, залишилось 15 петель замість 16 — як вирівняти?»',
+      followupSend: 'Запитати',
+      followupThinking: 'Готую пораду...',
+      followupQuick: [
+        'Як закріпити петлі під час розпуску?',
+        'Що робити, якщо після відкату бракує 1 петлі?',
+        'Який варіант декору найшвидший?',
+      ],
     },
     patterns: {
       title: 'Студія схем',
@@ -798,6 +1074,90 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       readStep: 'Озвучити',
       startTracking: 'Запустити голосовий лічильник',
       deletePattern: 'Видалити схему',
+      editBtn: 'Редагувати',
+      saveChangesBtn: 'Зберегти зміни',
+      addRowBtn: 'Додати ряд',
+      removeRowBtn: 'Видалити ряд',
+      scaleBtn: 'Розміри',
+      scaleTitle: 'Масштабування під ваш зразок і розмір',
+      scaleSubtitle: 'Порівняйте щільність вихідної схеми зі своїм зразком 10×10 см і виберіть потрібний розмір.',
+      sizePresetLabel: 'Розмір',
+      baseGaugeLabel: 'Щільність схеми (10 см)',
+      newGaugeLabel: 'Ваш зразок (10 см)',
+      scaleStitchesPer10: 'Петель',
+      scaleRowsPer10: 'Рядів',
+      scaleRowCountToggle: 'Також перерахувати кількість рядів',
+      scalePreviewLabel: 'Попередній перегляд',
+      applyScaleBtn: 'Застосувати до схеми',
+      saveScaledCopyBtn: 'Зберегти копією',
+      exportBtn: 'Експорт / PDF',
+      exportTitle: 'Експорт і друк схеми',
+      printPdfBtn: 'Друк / Зберегти PDF',
+      downloadMdBtn: 'Завантажити Markdown (.md)',
+      copyMdBtn: 'Скопіювати текст',
+      copiedNotice: 'Скопійовано!',
+      rowInstructionLabel: 'Інструкція ряду',
+      rowRecoveryLabel: 'Підказка для порятунку',
+      scaledCopySuffix: 'розмір',
+      auditBtn: 'Перевірити схему',
+      auditTitle: 'Попередня перевірка схеми',
+      auditSubtitle: 'Математичний контроль петель, прибавок і убавок + глибока перевірка AI на можливі помилки автора.',
+      auditRunAiBtn: 'Глибока перевірка AI',
+      auditRunning: 'Перевіряю схему…',
+      auditStatusReady: 'Готово до в’язання',
+      auditStatusCheck: 'Є нюанси',
+      auditStatusFix: 'Потрібно виправити',
+      auditScoreLabel: 'Надійність',
+      auditNoIssues: 'Суперечностей у підрахунках і переходах між рядами не знайдено.',
+      auditMathTag: 'Математика рядів',
+      auditAiTag: 'Перевірка AI',
+      auditSuggestionLabel: 'Що перевірити',
+      auditRowTag: 'Ряд',
+      explainBtn: 'Поясни',
+      explainTitle: 'Розбір ряду простими словами',
+      explainLoading: 'Розбираю рядок…',
+      explainSummaryLabel: 'Що це дасть у виробі',
+      explainStepsLabel: 'Послідовність дій',
+      explainCountLabel: 'Приклад підрахунку петель',
+      explainWatchOutLabel: 'На що звернути увагу',
+      explainExpectedTotal: 'Очікується петель',
+      explainCustomTitle: 'Пояснити незрозумілий рядок із PDF або схеми',
+      explainCustomPlaceholder: 'Вставте будь-який рядок: напр., *2 сбн, приб, 1 ссн за задню стінку* повт. 6 разів (30)',
+      explainCustomBtn: 'Пояснити рядок',
+      scaleModePreset: 'За розміром (XS–XL)',
+      scaleModeCustom: 'Свої мірки (см)',
+      baseWidthLabel: 'Ширина схеми (см)',
+      targetWidthLabel: 'Потрібна ширина (см)',
+      baseLengthLabel: 'Довжина схеми (см)',
+      targetLengthLabel: 'Потрібна довжина (см)',
+      shapingAdjustedLabel: 'Скориговано рядів із приб./уб.',
+      sizeWarningTitle: 'Попередження про геометрію виробу',
+      warnLargeScale: 'Масштаб змінився на ~{pct}%. Простого множення може бути замало: перевірте пройму, горловину та посадку.',
+      warnShapingRisk: 'Виявлено формувальні ряди ({count}). Перевірте розподіл прибавок/убавок і скоси.',
+      warnAspectDrift: 'Співвідношення щільності ширини й висоти змістилося на {pct}% — виріб може витягнутися або розширитися.',
+      warnSymmetryShift: 'Парність петель змінилася у {count} рядах — переконайтеся, що рапорт залишається симетричним.',
+      journalBtn: 'Історія',
+      journalTitle: 'Історія проєкту та журнал змін',
+      journalSubtitle: 'Зберігайте фото прогресу, гачок, пряжу, щільність і нотатки. Будь-який стан можна повернути.',
+      journalSaveBtn: 'Зберегти точку',
+      journalAddPhoto: 'Фото прогресу',
+      journalPhotoAttached: 'Фото додано',
+      journalGaugeLabel: 'Щільність (необов’язково)',
+      journalGaugePlaceholder: 'Напр., 16×18 / 10 см',
+      journalNoteLabel: 'Нотатка / виправлення',
+      journalNotePlaceholder: 'Напр., перейшла на гачок 4.5 мм, переробила край',
+      journalRestoreBtn: 'Повернутися сюди',
+      journalEmpty: 'Знімків ще немає — збережіть першу контрольну точку.',
+      journalRestoredNotice: 'Проєкт повернуто до обраного стану (поточний збережено в журнал).',
+      journalEvents: {
+        created: 'Створено',
+        edited: 'Змінено',
+        scaled: 'Масштаб',
+        rescued: 'Порятунок',
+        milestone: 'Прогрес',
+        manual: 'Знімок',
+        restored: 'Відкат',
+      },
     },
     estimator: {
       title: 'Калькулятор пряжі',
@@ -859,6 +1219,20 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       stitchesPerRow: 'Петель у ряду',
       areaLabel: 'Площа',
       per10cm: 'На 10×10 см',
+      sizeQuickLabel: 'Швидкий розмір',
+      recalcDeltaHint: 'При зміні розміру або пряжі перерахунок виконується миттєво.',
+      materialsTitle: 'Чек-ліст матеріалів',
+      materials: {
+        hook: 'Гачок',
+        markers: 'Маркери петель',
+        tapestryNeedle: 'Голка для пряжі',
+        scissors: 'Ножиці',
+        tapeMeasure: 'Сантиметрова стрічка',
+        blockingMats: 'Килимки для блокування',
+        bagLining: 'Тканина для підкладки',
+        buttons: 'Ґудзики',
+        pomPom: 'Помпон',
+      },
       baseMeterage: 'Основне полотно',
       bufferMeterage: 'Запас',
       formulaNoteExact: 'Точний перерахунок за площею на основі виміряного вами метражу зразка.',
@@ -904,6 +1278,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       installInstalled: 'HookSync уже встановлено як додаток.',
       closeBtn: 'Закрити',
       offlineBanner: 'Офлайн-режим — зміни зберігаються на пристрої',
+      paceChartTitle: 'Темп і тривалість сесій',
+      paceChartEmpty: 'Запустіть таймер сесії в трекері та збережіть перше тренування — тут з’явиться графік темпу.',
+      totalTimeLabel: 'Час у роботі',
+      avgPaceLabel: 'Середній темп',
+      bestPaceLabel: 'Рекорд',
+      sessionsCountLabel: 'Сесій',
     },
     common: {
       errorGeneric: 'Сталася помилка. Спробуйте ще раз.',
@@ -992,6 +1372,16 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       spokenUndo: 'Last stitch action undone.',
       spokenNextRow: (row) => `Moving to row ${row}.`,
       spokenRowComplete: (row) => `Nice! Row ${row} complete.`,
+      clearChat: 'Clear chat',
+      chatYou: 'You',
+      chatCoach: 'HookSync',
+      timerTitle: 'Session Timer',
+      timerStart: 'Start',
+      timerPause: 'Pause',
+      timerSave: 'Save',
+      timerReset: 'Reset',
+      timerSaved: 'Session saved',
+      timerStitchesLabel: 'stitches this session',
     },
     rescue: {
       title: 'Mistake Rescue Lab',
@@ -1033,6 +1423,20 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         bold: 'Bold',
       },
       errorImageRequired: 'Please upload a photo or click “Try sample photo” first.',
+      verdictTitle: 'Frog vs. Keep Verdict',
+      verdictFrog: 'Recommended: Frog It',
+      verdictKeep: 'Recommended: Keep & Twist',
+      verdictHybrid: 'Quick Partial Fix',
+      effortLabel: 'Effort',
+      followupTitle: 'Follow-Up Rescue Q&A',
+      followupPlaceholder: 'e.g., “I frogged 2 rows and have 15 stitches instead of 16 — how do I fix it?”',
+      followupSend: 'Ask',
+      followupThinking: 'Working out the fix...',
+      followupQuick: [
+        'How do I secure live loops while frogging?',
+        'What if I am 1 stitch short after unraveling?',
+        'Which design twist is fastest to add?',
+      ],
     },
     patterns: {
       title: 'Pattern Studio',
@@ -1093,6 +1497,90 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       readStep: 'Read',
       startTracking: 'Start Hands-Free Tracking',
       deletePattern: 'Delete pattern',
+      editBtn: 'Edit',
+      saveChangesBtn: 'Save Changes',
+      addRowBtn: 'Add Row',
+      removeRowBtn: 'Delete Row',
+      scaleBtn: 'Scale Sizes',
+      scaleTitle: 'Multi-Size & Gauge Scaler',
+      scaleSubtitle: 'Compare the original gauge with your 10×10 cm swatch and pick a target size.',
+      sizePresetLabel: 'Size',
+      baseGaugeLabel: 'Pattern gauge (10 cm)',
+      newGaugeLabel: 'Your swatch (10 cm)',
+      scaleStitchesPer10: 'Stitches',
+      scaleRowsPer10: 'Rows',
+      scaleRowCountToggle: 'Also rescale total row count',
+      scalePreviewLabel: 'Preview',
+      applyScaleBtn: 'Apply to Pattern',
+      saveScaledCopyBtn: 'Save as Copy',
+      exportBtn: 'Export / PDF',
+      exportTitle: 'Export & Print Pattern',
+      printPdfBtn: 'Print / Save PDF',
+      downloadMdBtn: 'Download Markdown (.md)',
+      copyMdBtn: 'Copy Text',
+      copiedNotice: 'Copied!',
+      rowInstructionLabel: 'Row instruction',
+      rowRecoveryLabel: 'Recovery tip',
+      scaledCopySuffix: 'size',
+      auditBtn: 'Check Pattern',
+      auditTitle: 'Pre-Flight Pattern Audit',
+      auditSubtitle: 'Instant stitch math verification plus deep AI review for suspicious jumps and likely author typos.',
+      auditRunAiBtn: 'Deep AI Check',
+      auditRunning: 'Auditing pattern…',
+      auditStatusReady: 'Ready to Crochet',
+      auditStatusCheck: 'Check Details',
+      auditStatusFix: 'Needs Fix',
+      auditScoreLabel: 'Confidence',
+      auditNoIssues: 'No stitch count or row-transition contradictions found.',
+      auditMathTag: 'Row Math',
+      auditAiTag: 'AI Review',
+      auditSuggestionLabel: 'Suggested check',
+      auditRowTag: 'Row',
+      explainBtn: 'Explain',
+      explainTitle: 'Plain-Language Row Breakdown',
+      explainLoading: 'Breaking down this line…',
+      explainSummaryLabel: 'What it shapes in the piece',
+      explainStepsLabel: 'Step-by-step actions',
+      explainCountLabel: 'Stitch count example',
+      explainWatchOutLabel: 'Watch out for',
+      explainExpectedTotal: 'Expected stitches',
+      explainCustomTitle: 'Explain any confusing PDF or pattern line',
+      explainCustomPlaceholder: 'Paste a line: e.g., *2 sc, inc, 1 dc in BLO* rep 6 times (30)',
+      explainCustomBtn: 'Explain Line',
+      scaleModePreset: 'By Size (XS–XL)',
+      scaleModeCustom: 'Custom Measurements (cm)',
+      baseWidthLabel: 'Pattern width (cm)',
+      targetWidthLabel: 'Target width (cm)',
+      baseLengthLabel: 'Pattern length (cm)',
+      targetLengthLabel: 'Target length (cm)',
+      shapingAdjustedLabel: 'Shaping rows adjusted',
+      sizeWarningTitle: 'Garment Geometry Notice',
+      warnLargeScale: 'Scale changed by ~{pct}%. Simple multiplication may distort armholes, neckline, or fit.',
+      warnShapingRisk: 'Found {count} shaping row(s). Review increase/decrease placement and slopes carefully.',
+      warnAspectDrift: 'Width-to-height gauge ratio drifted by {pct}% — finished proportions may stretch or flatten.',
+      warnSymmetryShift: 'Stitch parity flipped in {count} row(s) — verify repeat symmetry before starting.',
+      journalBtn: 'History',
+      journalTitle: 'Project History & Changelog',
+      journalSubtitle: 'Track progress photos, hook, yarn, gauge, fixes, and notes. Roll back to any saved state anytime.',
+      journalSaveBtn: 'Save Snapshot',
+      journalAddPhoto: 'Progress Photo',
+      journalPhotoAttached: 'Photo attached',
+      journalGaugeLabel: 'Gauge (opt.)',
+      journalGaugePlaceholder: 'e.g., 16×18 / 10 cm',
+      journalNoteLabel: 'Note / fixes',
+      journalNotePlaceholder: 'e.g., switched to 4.5 mm hook, redid edging',
+      journalRestoreBtn: 'Restore State',
+      journalEmpty: 'No snapshots yet — save your first checkpoint.',
+      journalRestoredNotice: 'Project restored to selected snapshot (current state saved safely).',
+      journalEvents: {
+        created: 'Created',
+        edited: 'Edited',
+        scaled: 'Scaled',
+        rescued: 'Rescue',
+        milestone: 'Progress',
+        manual: 'Snapshot',
+        restored: 'Rollback',
+      },
     },
     estimator: {
       title: 'Yarn Estimator',
@@ -1154,6 +1642,20 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       stitchesPerRow: 'Stitches / row',
       areaLabel: 'Total area',
       per10cm: 'Per 10×10 cm',
+      sizeQuickLabel: 'Quick garment size',
+      recalcDeltaHint: 'Totals recalculate instantly whenever size or yarn changes.',
+      materialsTitle: 'Materials Checklist',
+      materials: {
+        hook: 'Crochet hook',
+        markers: 'Stitch markers',
+        tapestryNeedle: 'Tapestry needle',
+        scissors: 'Scissors',
+        tapeMeasure: 'Measuring tape',
+        blockingMats: 'Blocking mats',
+        bagLining: 'Lining fabric',
+        buttons: 'Buttons',
+        pomPom: 'Pom-pom',
+      },
       baseMeterage: 'Fabric base',
       bufferMeterage: 'Safety buffer',
       formulaNoteExact: 'Scaled directly from your measured swatch area and yarn length.',
@@ -1199,6 +1701,12 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       installInstalled: 'HookSync is already installed as an app.',
       closeBtn: 'Close',
       offlineBanner: 'Offline mode — changes are stored locally',
+      paceChartTitle: 'Session Pace & Duration',
+      paceChartEmpty: 'Start the session timer in Tracker and save your first run to see your pace chart here.',
+      totalTimeLabel: 'Total Time',
+      avgPaceLabel: 'Avg Pace',
+      bestPaceLabel: 'Best Pace',
+      sessionsCountLabel: 'Sessions',
     },
     common: {
       errorGeneric: 'Something went wrong. Please try again.',

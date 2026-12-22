@@ -1,18 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Mic,
   MicOff,
   Minus,
+  Pause,
   Play,
   Plus,
   RotateCcw,
   Send,
+  Trash2,
   Volume2,
   Waves,
 } from 'lucide-react';
 import { SPEECH_LOCALES, type Translations } from '../lib/i18n';
+import { formatDuration } from '../lib/patternTools';
 import {
   DEFAULT_ACOUSTIC_PROFILE,
   calibrateHookProfile,
@@ -28,7 +33,9 @@ import {
 import { parseVoiceCommand } from '../lib/voiceCommands';
 import { HERO_IMAGE } from '../lib/seedData';
 import type {
+  ChatTurn,
   CrochetProject,
+  CrochetSession,
   HookAcousticProfile,
   Language,
 } from '../types/hooksync';
@@ -44,6 +51,7 @@ interface TrackerViewProps {
   onJumpToRow: (row: number) => void;
   onUndo: () => void;
   onOpenRescue: () => void;
+  onSaveSession?: (session: CrochetSession) => void;
   focusCounterKey?: number;
 }
 
@@ -58,6 +66,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
   onJumpToRow,
   onUndo,
   onOpenRescue,
+  onSaveSession,
   focusCounterKey = 0,
 }) => {
   const [heroError, setHeroError] = useState(false);
@@ -72,12 +81,19 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
   const [speedOffset, setSpeedOffset] = useState(0);
   const [pulseFlash, setPulseFlash] = useState(false);
 
-  // Voice command coach state
+  // Voice command coach state (multi-turn)
   const [voiceListening, setVoiceListening] = useState(false);
   const [commandInput, setCommandInput] = useState('');
-  const [lastHeard, setLastHeard] = useState<string | null>(null);
-  const [voiceReply, setVoiceReply] = useState<string | null>(null);
+  const [chatHistory, setChatHistory] = useState<ChatTurn[]>([]);
   const [voiceBusy, setVoiceBusy] = useState(false);
+
+  // Crochet session timer state
+  const [timerRunning, setTimerRunning] = useState(false);
+  const [timerSeconds, setTimerSeconds] = useState(0);
+  const [sessionStitches, setSessionStitches] = useState(0);
+  const [sessionSavedFlash, setSessionSavedFlash] = useState(false);
+  const timerRunningRef = useRef(false);
+  const chatHistoryRef = useRef<ChatTurn[]>([]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
@@ -104,6 +120,20 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
   useEffect(() => {
     sensitivityRef.current = sensitivity;
   }, [sensitivity]);
+  useEffect(() => {
+    timerRunningRef.current = timerRunning;
+  }, [timerRunning]);
+  useEffect(() => {
+    chatHistoryRef.current = chatHistory;
+  }, [chatHistory]);
+
+  useEffect(() => {
+    if (!timerRunning) return;
+    const id = window.setInterval(() => {
+      setTimerSeconds((s) => s + 1);
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [timerRunning]);
 
   useEffect(() => {
     if (focusCounterKey > 0) {
@@ -145,6 +175,9 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
     (amount = 1) => {
       const now = Date.now();
       setClickTimestamps((prev) => [...prev.slice(-24), now]);
+      if (timerRunningRef.current) {
+        setSessionStitches((s) => s + amount);
+      }
       setPulseFlash(true);
       window.setTimeout(() => setPulseFlash(false), 180);
       const cur = activeProjectRef.current;
@@ -169,6 +202,27 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
     },
     [onIncrementStitch, speak, t.tracker]
   );
+
+  const handleSaveSession = () => {
+    if (timerSeconds < 1 && sessionStitches < 1) return;
+    const dur = Math.max(1, timerSeconds);
+    const avgSpm = Math.round((sessionStitches / (dur / 60)) * 10) / 10;
+    const sess: CrochetSession = {
+      id: `sess-${Date.now()}`,
+      projectId: activeProject.id,
+      projectTitle: activeProject.title,
+      durationSec: dur,
+      stitchesLogged: sessionStitches,
+      avgSpm,
+      endedAt: new Date().toISOString(),
+    };
+    onSaveSession?.(sess);
+    setTimerRunning(false);
+    setTimerSeconds(0);
+    setSessionStitches(0);
+    setSessionSavedFlash(true);
+    window.setTimeout(() => setSessionSavedFlash(false), 2400);
+  };
 
   const stopMicrophone = useCallback(() => {
     if (rafRef.current !== null) {
@@ -341,11 +395,25 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
     recordStitchEvent(1);
   };
 
+  const pushChatTurn = useCallback((role: 'user' | 'assistant', text: string) => {
+    const turn: ChatTurn = {
+      id: `${role}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      role,
+      text,
+      createdAt: new Date().toISOString(),
+    };
+    setChatHistory((prev) => [...prev.slice(-19), turn]);
+  }, []);
+
   const runVoiceCommand = useCallback(
     async (rawText: string) => {
       const cleaned = rawText.trim();
       if (!cleaned) return;
-      setLastHeard(cleaned);
+      const priorHistory = chatHistoryRef.current.slice(-8).map((c) => ({
+        role: c.role,
+        text: c.text,
+      }));
+      pushChatTurn('user', cleaned);
       const liveProj = activeProjectRef.current;
       const liveRemaining = computeRemainingStitches(liveProj);
       const liveRowObj =
@@ -441,18 +509,19 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                 currentRow: liveProj.currentRow,
                 currentStitch: liveProj.currentStitch,
                 rowInstruction: liveRowObj?.instruction,
+                history: priorHistory,
                 language: lang,
               }),
             });
             const data = await resp.json();
             if (!resp.ok) {
-              setVoiceReply(data.error || t.common.errorGeneric);
+              pushChatTurn('assistant', data.error || t.common.errorGeneric);
             } else {
-              setVoiceReply(data.reply);
+              pushChatTurn('assistant', data.reply);
               speak(data.reply);
             }
           } catch {
-            setVoiceReply(t.common.errorGeneric);
+            pushChatTurn('assistant', t.common.errorGeneric);
           } finally {
             setVoiceBusy(false);
           }
@@ -461,7 +530,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
       }
 
       if (reply) {
-        setVoiceReply(reply);
+        pushChatTurn('assistant', reply);
         speak(reply);
       }
     },
@@ -471,6 +540,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
       onJumpToRow,
       onOpenRescue,
       onUndo,
+      pushChatTurn,
       recordStitchEvent,
       speak,
       stopMicrophone,
@@ -490,7 +560,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
       (window as unknown as { webkitSpeechRecognition?: new () => any }).webkitSpeechRecognition;
 
     if (!SpeechRec) {
-      setVoiceReply(t.tracker.micUnsupported);
+      pushChatTurn('assistant', t.tracker.micUnsupported);
       return;
     }
     const rec = new SpeechRec();
@@ -734,6 +804,69 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
             </div>
           </div>
 
+          {/* Crochet Session Timer Strip */}
+          <div
+            data-testid="session-timer-strip"
+            className="rounded-[8px] bg-[#111018] border border-white/[0.08] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Clock className={`w-4 h-4 shrink-0 ${timerRunning ? 'text-[#00F5A0]' : 'text-[#FF2E93]'}`} />
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 font-mono tabular-nums">
+                <span className="text-[11px] uppercase tracking-[0.08em] text-[#F5F3F7]/60">
+                  {t.tracker.timerTitle}
+                </span>
+                <span
+                  data-testid="session-timer-readout"
+                  className="text-lg font-bold text-white"
+                >
+                  {formatDuration(timerSeconds)}
+                </span>
+                <span className="text-[11px] text-[#00F5A0]">
+                  {sessionStitches} {t.tracker.timerStitchesLabel}
+                </span>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                data-testid="session-timer-toggle"
+                onClick={() => setTimerRunning((r) => !r)}
+                className={`min-h-[36px] px-3.5 rounded-[4px] font-mono text-[11px] font-bold uppercase tracking-[0.05em] inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  timerRunning
+                    ? 'bg-white text-[#0F0E13]'
+                    : 'bg-[#00F5A0]/15 border border-[#00F5A0] text-[#00F5A0] hover:bg-[#00F5A0]/25'
+                }`}
+              >
+                {timerRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                <span>{timerRunning ? t.tracker.timerPause : t.tracker.timerStart}</span>
+              </button>
+              <button
+                type="button"
+                data-testid="session-timer-save"
+                disabled={timerSeconds < 1 && sessionStitches < 1}
+                onClick={handleSaveSession}
+                className="min-h-[36px] px-3.5 rounded-[4px] bg-[#FF2E93] text-white font-mono text-[11px] font-bold uppercase tracking-[0.05em] inline-flex items-center gap-1.5 hover:bg-[#E01F7D] disabled:opacity-40 transition cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>{sessionSavedFlash ? t.tracker.timerSaved : t.tracker.timerSave}</span>
+              </button>
+              {(timerSeconds > 0 || sessionStitches > 0) && (
+                <button
+                  type="button"
+                  aria-label={t.tracker.timerReset}
+                  onClick={() => {
+                    setTimerRunning(false);
+                    setTimerSeconds(0);
+                    setSessionStitches(0);
+                  }}
+                  className="w-9 h-9 rounded-[4px] border border-white/[0.1] text-[#F5F3F7]/65 hover:text-white grid place-items-center cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
           {/* Current Row Instruction + Rescue Tip */}
           {currentRowObj && (
             <div className="rounded-[8px] bg-[#111018] border border-white/[0.08] p-5 space-y-3">
@@ -927,16 +1060,50 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
               </div>
             </div>
 
-            {(lastHeard || voiceReply || voiceBusy) && (
-              <div className="rounded-[6px] bg-[#111018] border border-white/[0.08] p-4 space-y-1.5 text-sm">
-                {lastHeard && (
-                  <p className="font-mono text-[11px] text-[#F5F3F7]/60">
-                    {t.tracker.voiceLastHeard}: «{lastHeard}»
-                  </p>
-                )}
-                <p className="text-white font-medium leading-relaxed" data-testid="voice-reply">
-                  {voiceBusy ? t.tracker.voiceThinking : voiceReply}
-                </p>
+            {(chatHistory.length > 0 || voiceBusy) && (
+              <div
+                data-testid="voice-chat-thread"
+                className="rounded-[6px] bg-[#111018] border border-white/[0.08] p-3.5 space-y-2.5 text-sm"
+              >
+                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/[0.06]">
+                  <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[#F5F3F7]/55">
+                    {t.tracker.voiceTitle} · {chatHistory.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setChatHistory([])}
+                    className="font-mono text-[10px] uppercase text-[#F5F3F7]/55 hover:text-[#FF2E93] inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>{t.tracker.clearChat}</span>
+                  </button>
+                </div>
+                <div className="space-y-2 max-h-[210px] overflow-y-auto pr-1">
+                  {chatHistory.map((turn) => (
+                    <div
+                      key={turn.id}
+                      className={`rounded-[5px] px-3 py-2 border text-xs leading-relaxed ${
+                        turn.role === 'user'
+                          ? 'bg-[#1F1D2B] border-white/[0.1] text-white ml-5'
+                          : 'bg-[#16151E] border-[#00F5A0]/25 text-[#F5F3F7] mr-5'
+                      }`}
+                    >
+                      <span
+                        className={`font-mono text-[10px] font-bold uppercase block mb-0.5 ${
+                          turn.role === 'user' ? 'text-[#FF2E93]' : 'text-[#00F5A0]'
+                        }`}
+                      >
+                        {turn.role === 'user' ? t.tracker.chatYou : t.tracker.chatCoach}
+                      </span>
+                      <p data-testid={turn.role === 'assistant' ? 'voice-reply' : undefined}>
+                        {turn.text}
+                      </p>
+                    </div>
+                  ))}
+                  {voiceBusy && (
+                    <p className="font-mono text-xs text-[#00F5A0]">{t.tracker.voiceThinking}</p>
+                  )}
+                </div>
               </div>
             )}
           </div>

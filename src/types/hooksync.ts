@@ -65,20 +65,59 @@ export interface CreativeTwist {
   difficulty: 'easy' | 'medium' | 'bold';
 }
 
+export type RescueDecision = 'frog' | 'keep' | 'hybrid';
+
+export interface RescueVerdict {
+  decision: RescueDecision;
+  headline: string;
+  reason: string;
+  effortScore: number;
+}
+
+export interface ChatTurn {
+  id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  createdAt: string;
+}
+
 export interface RescueReport {
   id: string;
   projectId?: string;
   projectTitle?: string;
   summary: string;
   confidenceLabel: string;
+  verdict?: RescueVerdict;
   errors: RescueIssue[];
   unravelPlan: UnravelPlan;
   creativeTwists: CreativeTwist[];
   preventionTip: string;
+  followUps?: ChatTurn[];
   imagePreview?: string;
   userNote?: string;
   language: Language;
   createdAt: string;
+}
+
+export interface CrochetSession {
+  id: string;
+  projectId: string;
+  projectTitle: string;
+  durationSec: number;
+  stitchesLogged: number;
+  avgSpm: number;
+  endedAt: string;
+}
+
+export type SizePresetKey = 'xs' | 's' | 'm' | 'l' | 'xl';
+
+export interface PatternScaleOptions {
+  baseStitchesPer10cm: number;
+  baseRowsPer10cm: number;
+  newStitchesPer10cm: number;
+  newRowsPer10cm: number;
+  sizePreset: SizePresetKey;
+  scaleRowCount: boolean;
 }
 
 export type VoiceCommandAction =
@@ -153,3 +192,110 @@ export interface YarnEstimateResult {
   usedMeasuredSwatch: boolean;
 }
 
+export type PatternAuditStatus = 'ready' | 'check' | 'fix';
+
+export type PatternAuditSeverity = 'low' | 'medium' | 'high';
+
+export interface PatternAuditIssue {
+  rowNumber: number | null;
+  category: 'count-mismatch' | 'shaping-jump' | 'sequence' | 'missing-info' | 'author-error';
+  severity: PatternAuditSeverity;
+  title: string;
+  detail: string;
+  suggestion: string;
+}
+
+export interface PatternAuditReport {
+  status: PatternAuditStatus;
+  score: number;
+  summary: string;
+  issues: PatternAuditIssue[];
+  checkedByAi: boolean;
+  checkedAt: string;
+}
+
+export interface RowExplanation {
+  plainSummary: string;
+  steps: string[];
+  countExample: string;
+  stitchTotalExpected: number | null;
+  watchOut: string;
+}
+
+export type ProjectSnapshotEvent =
+  | 'created'
+  | 'edited'
+  | 'scaled'
+  | 'rescued'
+  | 'milestone'
+  | 'manual'
+  | 'restored';
+
+export interface ProjectSnapshot {
+  id: string;
+  projectId: string;
+  event: ProjectSnapshotEvent;
+  label: string;
+  note?: string;
+  gauge?: string;
+  photoPreview?: string;
+  currentRow: number;
+  currentStitch: number;
+  completedRows: number[];
+  hookSize: string;
+  yarnWeight: string;
+  title: string;
+  subtitle: string;
+  rows: PatternRow[];
+  createdAt: string;
+}
+
+export interface SizeWarning {
+  code: 'large-scale' | 'shaping-risk' | 'aspect-drift' | 'symmetry-shift';
+  severity: 'info' | 'warn';
+  params?: Record<string, string | number>;
+}
+
+export interface MeasurementScaleOptions {
+  baseStitchesPer10cm: number;
+  baseRowsPer10cm: number;
+  newStitchesPer10cm: number;
+  newRowsPer10cm: number;
+  sizePreset: SizePresetKey;
+  useCustomMeasurements: boolean;
+  baseWidthCm: number;
+  targetWidthCm: number;
+  baseLengthCm: number;
+  targetLengthCm: number;
+  scaleRowCount: boolean;
+}
+
+export interface MeasurementScaleResult {
+  rows: PatternRow[];
+  originalTotalStitches: number;
+  scaledTotalStitches: number;
+  originalRowCount: number;
+  scaledRowCount: number;
+  widthFactor: number;
+  lengthFactor: number;
+  stitchFactor: number;
+  rowFactor: number;
+  shapingRowsAdjusted: number;
+  warnings: SizeWarning[];
+}
+
+export type MaterialItemKey =
+  | 'hook'
+  | 'markers'
+  | 'tapestryNeedle'
+  | 'scissors'
+  | 'tapeMeasure'
+  | 'blockingMats'
+  | 'bagLining'
+  | 'buttons'
+  | 'pomPom';
+
+export interface RecommendedMaterial {
+  key: MaterialItemKey;
+  qty: string;
+}

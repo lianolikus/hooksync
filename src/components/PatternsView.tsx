@@ -4,24 +4,47 @@ import {
   BookOpen,
   Calculator,
   Check,
+  FileDown,
   FileUp,
+  HelpCircle,
+  History,
   Loader2,
+  Pencil,
   Play,
+  Plus,
   RotateCcw,
+  Scaling,
+  ShieldCheck,
   Trash2,
   Volume2,
   Youtube,
 } from 'lucide-react';
 import { SPEECH_LOCALES, type Translations } from '../lib/i18n';
+import { renumberPatternRows } from '../lib/patternTools';
 import { inferYarnWeightFromText } from '../lib/yarnEstimator';
-import type { CrochetProject, Language, YarnWeightKey } from '../types/hooksync';
+import type {
+  CrochetProject,
+  Language,
+  PatternRow,
+  ProjectSnapshot,
+  ProjectSnapshotEvent,
+  RowExplanation,
+  YarnWeightKey,
+} from '../types/hooksync';
 import { YarnEstimatorView } from './YarnEstimatorView';
+import { PatternExportModal } from './PatternExportModal';
+import { PatternScalerPanel } from './PatternScalerPanel';
+import { PatternAuditPanel } from './PatternAuditPanel';
+import { ProjectJournalPanel } from './ProjectJournalPanel';
+import { CustomLineExplainer, RowExplanationCard } from './RowExplainerPanel';
 
 interface PatternsViewProps {
   t: Translations;
   lang: Language;
   projects: CrochetProject[];
+  snapshots: ProjectSnapshot[];
   onAddProject: (project: CrochetProject) => void;
+  onUpdateProject: (project: CrochetProject, event?: ProjectSnapshotEvent) => void;
   onDeleteProject: (id: string) => void;
   onStartProject: (id: string, resetProgress?: boolean) => void;
   onCreateFromEstimate: (
@@ -32,6 +55,12 @@ interface PatternsViewProps {
     yarnWeightLabel: string
   ) => void;
   onToggleRowDone: (projectId: string, rowNumber: number) => void;
+  onSaveSnapshot: (
+    projectId: string,
+    opts: { label?: string; note?: string; gauge?: string; photoPreview?: string }
+  ) => void;
+  onRestoreSnapshot: (snapshot: ProjectSnapshot) => void;
+  onDeleteSnapshot: (snapshotId: string) => void;
 }
 
 type StudioTab = 'library' | 'idea' | 'media' | 'youtube' | 'estimator';
@@ -40,11 +69,16 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
   t,
   lang,
   projects,
+  snapshots,
   onAddProject,
+  onUpdateProject,
   onDeleteProject,
   onStartProject,
   onCreateFromEstimate,
   onToggleRowDone,
+  onSaveSnapshot,
+  onRestoreSnapshot,
+  onDeleteSnapshot,
 }) => {
   const [tab, setTab] = useState<StudioTab>('library');
   const [tutorialId, setTutorialId] = useState<string | null>(null);
@@ -56,6 +90,17 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
     title?: string;
     key: number;
   }>({ key: 0 });
+  const [showScaler, setShowScaler] = useState(false);
+  const [showAudit, setShowAudit] = useState(false);
+  const [showJournal, setShowJournal] = useState(false);
+  const [showExport, setShowExport] = useState(false);
+  const [rowExplanations, setRowExplanations] = useState<Record<string, RowExplanation>>({});
+  const [explainingRowKey, setExplainingRowKey] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [draftTitle, setDraftTitle] = useState('');
+  const [draftHook, setDraftHook] = useState('');
+  const [draftYarn, setDraftYarn] = useState('');
+  const [draftRows, setDraftRows] = useState<PatternRow[]>([]);
 
   // Form states
   const [ideaText, setIdeaText] = useState('');
@@ -217,6 +262,72 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
     }
   };
 
+  const beginEdit = (proj: CrochetProject) => {
+    setDraftTitle(proj.title);
+    setDraftHook(proj.hookSize);
+    setDraftYarn(proj.yarnWeight);
+    setDraftRows(proj.rows.map((r) => ({ ...r })));
+    setEditing(true);
+    setShowScaler(false);
+    setShowAudit(false);
+    setShowJournal(false);
+  };
+
+  const commitEdit = (proj: CrochetProject) => {
+    const cleanedRows = renumberPatternRows(draftRows.length > 0 ? draftRows : proj.rows);
+    const updated: CrochetProject = {
+      ...proj,
+      title: draftTitle.trim() || proj.title,
+      hookSize: draftHook.trim() || proj.hookSize,
+      yarnWeight: draftYarn.trim() || proj.yarnWeight,
+      rows: cleanedRows,
+      currentRow: Math.min(proj.currentRow, cleanedRows.length),
+      completedRows: proj.completedRows.filter((n) => n <= cleanedRows.length),
+      updatedAt: new Date().toISOString(),
+    };
+    onUpdateProject(updated, 'edited');
+    setEditing(false);
+  };
+
+  const handleExplainRow = async (proj: CrochetProject, row: PatternRow, prevRow?: PatternRow) => {
+    const key = `${proj.id}:${row.rowNumber}`;
+    if (rowExplanations[key]) {
+      setRowExplanations((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
+      return;
+    }
+    setExplainingRowKey(key);
+    try {
+      const glossaryText = proj.glossary
+        .map((g) => `${g.abbr}: ${g.name} — ${g.description}`)
+        .join('\n');
+      const resp = await fetch('/api/patterns/explain-row', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          line: row.instruction,
+          rowNumber: row.rowNumber,
+          expectedStitches: row.stitches,
+          prevRowStitches: prevRow?.stitches,
+          projectTitle: proj.title,
+          glossaryText: glossaryText || undefined,
+          language: lang,
+        }),
+      });
+      const data = await resp.json();
+      if (resp.ok && data.explanation) {
+        setRowExplanations((prev) => ({ ...prev, [key]: data.explanation }));
+      }
+    } catch {
+      // silent inline error fallback
+    } finally {
+      setExplainingRowKey((cur) => (cur === key ? null : cur));
+    }
+  };
+
   if (tutorialProject) {
     const hasProgress =
       tutorialProject.completedRows.length > 0 ||
@@ -231,15 +342,19 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
           onClick={() => {
             setTutorialId(null);
             setJustCreatedId(null);
+            setEditing(false);
+            setShowScaler(false);
+            setShowAudit(false);
+            setShowJournal(false);
           }}
-          className="inline-flex items-center gap-2 min-h-[40px] px-4 rounded-[4px] bg-[#1F1D2B] border border-white/[0.08] text-white font-mono text-xs font-bold uppercase tracking-[0.05em] hover:border-[#FF2E93] hover:text-[#FF2E93] transition cursor-pointer"
+          className="no-print inline-flex items-center gap-2 min-h-[40px] px-4 rounded-[4px] bg-[#1F1D2B] border border-white/[0.08] text-white font-mono text-xs font-bold uppercase tracking-[0.05em] hover:border-[#FF2E93] hover:text-[#FF2E93] transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>{t.patterns.tutorialBack}</span>
         </button>
 
         {isJustCreated && (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[8px] border border-[#00F5A0]/35 bg-[#00F5A0]/[0.08] px-5 py-3.5">
+          <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[8px] border border-[#00F5A0]/35 bg-[#00F5A0]/[0.08] px-5 py-3.5">
             <p className="font-mono text-xs font-bold text-[#00F5A0]">
               {t.patterns.readyToStartBanner}
             </p>
@@ -254,80 +369,266 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
           </div>
         )}
 
-        <div className="bg-[#16151E] border border-white/[0.08] rounded-[10px] p-6 sm:p-8 space-y-6">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-white/[0.08]">
-            <div className="space-y-1.5">
+        <div className="no-print bg-[#16151E] border border-white/[0.08] rounded-[10px] p-6 sm:p-8 space-y-6">
+          <div className="space-y-4 pb-5 border-b border-white/[0.08]">
+            <div className="space-y-1.5 min-w-0">
               <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#F5F3F7]/65">
                 {t.patterns.sourceLabels[tutorialProject.sourceType]} ·{' '}
                 {t.patterns.skillLabels[tutorialProject.skillLevel]} ·{' '}
                 {t.common.hook}: {tutorialProject.hookSize} ·{' '}
                 {tutorialProject.rows.length} {t.patterns.rowsCount}
               </p>
-              <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-[-0.03em] text-white">
-                {tutorialProject.title}
-              </h1>
-              <p className="text-sm text-[#F5F3F7]/70 leading-relaxed">
-                {tutorialProject.subtitle}
-              </p>
+              {editing ? (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                  <input
+                    type="text"
+                    value={draftTitle}
+                    onChange={(e) => setDraftTitle(e.target.value)}
+                    data-testid="edit-pattern-title"
+                    className="sm:col-span-3 min-h-[40px] rounded-[4px] border border-[#FF2E93]/50 bg-[#1A1824] px-3 font-display text-lg font-bold text-white outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={draftHook}
+                    onChange={(e) => setDraftHook(e.target.value)}
+                    placeholder={t.patterns.hookLabel}
+                    className="min-h-[36px] rounded-[4px] border border-white/[0.12] bg-[#1A1824] px-2.5 font-mono text-xs text-white outline-none"
+                  />
+                  <input
+                    type="text"
+                    value={draftYarn}
+                    onChange={(e) => setDraftYarn(e.target.value)}
+                    placeholder={t.patterns.yarnLabel}
+                    className="sm:col-span-2 min-h-[36px] rounded-[4px] border border-white/[0.12] bg-[#1A1824] px-2.5 text-xs text-white outline-none"
+                  />
+                </div>
+              ) : (
+                <>
+                  <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-[-0.03em] text-white">
+                    {tutorialProject.title}
+                  </h1>
+                  <p className="text-sm text-[#F5F3F7]/70 leading-relaxed">
+                    {tutorialProject.subtitle}
+                  </p>
+                </>
+              )}
             </div>
             <div className="flex flex-wrap gap-2 shrink-0">
-              <button
-                type="button"
-                data-testid="tutorial-start-btn"
-                onClick={() => onStartProject(tutorialProject.id, false)}
-                className="min-h-[44px] px-5 rounded-[4px] bg-[#FF2E93] text-white font-mono text-xs font-bold uppercase tracking-[0.06em] inline-flex items-center gap-2 hover:bg-[#E01F7D] transition whitespace-nowrap cursor-pointer"
-              >
-                <Play className="w-4 h-4" />
-                <span>{hasProgress ? t.patterns.continueTracking : t.patterns.startTracking}</span>
-              </button>
-              {hasProgress && (
+              {!editing && (
                 <button
                   type="button"
-                  onClick={() => onStartProject(tutorialProject.id, true)}
-                  className="min-h-[44px] px-4 rounded-[4px] bg-[#1F1D2B] border border-white/[0.08] text-[#F5F3F7] font-mono text-xs font-bold uppercase tracking-[0.05em] inline-flex items-center gap-2 hover:border-white/30 transition whitespace-nowrap cursor-pointer"
+                  data-testid="tutorial-start-btn"
+                  onClick={() => onStartProject(tutorialProject.id, false)}
+                  className="min-h-[42px] px-4 rounded-[4px] bg-[#FF2E93] text-white font-mono text-[11px] font-bold uppercase tracking-[0.06em] inline-flex items-center gap-2 hover:bg-[#E01F7D] transition whitespace-nowrap cursor-pointer"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>{t.patterns.startOver}</span>
+                  <Play className="w-3.5 h-3.5" />
+                  <span>{hasProgress ? t.patterns.continueTracking : t.patterns.startTracking}</span>
                 </button>
               )}
-              <button
-                type="button"
-                data-testid="tutorial-estimate-btn"
-                onClick={() => {
-                  const inferred = inferYarnWeightFromText(
-                    tutorialProject.yarnWeight,
-                    tutorialProject.hookSize
-                  );
-                  setEstimatorSeed({
-                    yarnWeight: inferred,
-                    hookSize: tutorialProject.hookSize,
-                    title: tutorialProject.title,
-                    key: Date.now(),
-                  });
-                  setTutorialId(null);
-                  setJustCreatedId(null);
-                  setTab('estimator');
-                }}
-                className="min-h-[44px] px-4 rounded-[4px] bg-[#1F1D2B] border border-[#00F5A0]/35 text-[#00F5A0] font-mono text-xs font-bold uppercase tracking-[0.05em] inline-flex items-center gap-2 hover:bg-[#00F5A0]/10 transition whitespace-nowrap cursor-pointer"
-              >
-                <Calculator className="w-4 h-4" />
-                <span>{t.patterns.estimateFromPattern}</span>
-              </button>
-              {projects.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onDeleteProject(tutorialProject.id);
-                    setTutorialId(null);
-                  }}
-                  aria-label={t.patterns.deletePattern}
-                  className="min-h-[44px] min-w-[44px] rounded-[4px] border border-white/[0.08] text-[#F5F3F7]/65 hover:border-[#FF2E93]/50 hover:text-[#FF2E93] inline-flex items-center justify-center transition cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
+              {editing ? (
+                <>
+                  <button
+                    type="button"
+                    data-testid="tutorial-save-edit-btn"
+                    onClick={() => commitEdit(tutorialProject)}
+                    className="min-h-[42px] px-4 rounded-[4px] bg-[#00F5A0] text-[#0F0E13] font-mono text-[11px] font-bold uppercase tracking-[0.05em] inline-flex items-center gap-1.5 hover:bg-[#00DC8F] transition whitespace-nowrap cursor-pointer"
+                  >
+                    <Check className="w-4 h-4" />
+                    <span>{t.patterns.saveChangesBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditing(false)}
+                    className="min-h-[42px] px-4 rounded-[4px] bg-[#1F1D2B] border border-white/[0.12] text-white font-mono text-[11px] font-bold uppercase tracking-[0.05em] hover:border-white/30 transition whitespace-nowrap cursor-pointer"
+                  >
+                    {t.common.cancel}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    data-testid="tutorial-edit-btn"
+                    onClick={() => beginEdit(tutorialProject)}
+                    className="min-h-[42px] px-3.5 rounded-[4px] bg-[#1F1D2B] border border-white/[0.1] text-white font-mono text-[11px] font-bold uppercase tracking-[0.05em] inline-flex items-center gap-1.5 hover:border-[#FF2E93] hover:text-[#FF2E93] transition whitespace-nowrap cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    <span>{t.patterns.editBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="tutorial-audit-btn"
+                    onClick={() => {
+                      setShowAudit((v) => !v);
+                      setShowScaler(false);
+                      setShowJournal(false);
+                    }}
+                    className={`min-h-[42px] px-3.5 rounded-[4px] border font-mono text-[11px] font-bold uppercase tracking-[0.05em] inline-flex items-center gap-1.5 transition whitespace-nowrap cursor-pointer ${
+                      showAudit
+                        ? 'bg-[#FF2E93]/15 border-[#FF2E93] text-[#FF2E93]'
+                        : 'bg-[#1F1D2B] border-white/[0.1] text-white hover:border-[#FF2E93] hover:text-[#FF2E93]'
+                    }`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>{t.patterns.auditBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="tutorial-scale-btn"
+                    onClick={() => {
+                      setShowScaler((v) => !v);
+                      setShowAudit(false);
+                      setShowJournal(false);
+                    }}
+                    className={`min-h-[42px] px-3.5 rounded-[4px] border font-mono text-[11px] font-bold uppercase tracking-[0.05em] inline-flex items-center gap-1.5 transition whitespace-nowrap cursor-pointer ${
+                      showScaler
+                        ? 'bg-[#00F5A0]/15 border-[#00F5A0] text-[#00F5A0]'
+                        : 'bg-[#1F1D2B] border-white/[0.1] text-white hover:border-[#00F5A0] hover:text-[#00F5A0]'
+                    }`}
+                  >
+                    <Scaling className="w-3.5 h-3.5" />
+                    <span>{t.patterns.scaleBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="tutorial-journal-btn"
+                    onClick={() => {
+                      setShowJournal((v) => !v);
+                      setShowScaler(false);
+                      setShowAudit(false);
+                    }}
+                    className={`min-h-[42px] px-3.5 rounded-[4px] border font-mono text-[11px] font-bold uppercase tracking-[0.05em] inline-flex items-center gap-1.5 transition whitespace-nowrap cursor-pointer ${
+                      showJournal
+                        ? 'bg-white/15 border-white/40 text-white'
+                        : 'bg-[#1F1D2B] border-white/[0.1] text-white hover:border-white/35'
+                    }`}
+                  >
+                    <History className="w-3.5 h-3.5" />
+                    <span>{t.patterns.journalBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="tutorial-export-btn"
+                    onClick={() => setShowExport(true)}
+                    className="min-h-[42px] px-3.5 rounded-[4px] bg-[#1F1D2B] border border-white/[0.1] text-white font-mono text-[11px] font-bold uppercase tracking-[0.05em] inline-flex items-center gap-1.5 hover:border-white/30 transition whitespace-nowrap cursor-pointer"
+                  >
+                    <FileDown className="w-3.5 h-3.5" />
+                    <span>{t.patterns.exportBtn}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="tutorial-estimate-btn"
+                    onClick={() => {
+                      const inferred = inferYarnWeightFromText(
+                        tutorialProject.yarnWeight,
+                        tutorialProject.hookSize
+                      );
+                      setEstimatorSeed({
+                        yarnWeight: inferred,
+                        hookSize: tutorialProject.hookSize,
+                        title: tutorialProject.title,
+                        key: Date.now(),
+                      });
+                      setTutorialId(null);
+                      setJustCreatedId(null);
+                      setTab('estimator');
+                    }}
+                    className="min-h-[42px] px-3.5 rounded-[4px] bg-[#1F1D2B] border border-[#00F5A0]/35 text-[#00F5A0] font-mono text-[11px] font-bold uppercase tracking-[0.05em] inline-flex items-center gap-1.5 hover:bg-[#00F5A0]/10 transition whitespace-nowrap cursor-pointer"
+                  >
+                    <Calculator className="w-3.5 h-3.5" />
+                    <span>{t.patterns.estimateFromPattern}</span>
+                  </button>
+                  {hasProgress && (
+                    <button
+                      type="button"
+                      onClick={() => onStartProject(tutorialProject.id, true)}
+                      className="min-h-[42px] px-3.5 rounded-[4px] bg-[#1F1D2B] border border-white/[0.08] text-[#F5F3F7] font-mono text-[11px] font-bold uppercase tracking-[0.05em] inline-flex items-center gap-1.5 hover:border-white/30 transition whitespace-nowrap cursor-pointer"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>{t.patterns.startOver}</span>
+                    </button>
+                  )}
+                  {projects.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onDeleteProject(tutorialProject.id);
+                        setTutorialId(null);
+                      }}
+                      aria-label={t.patterns.deletePattern}
+                      className="min-h-[42px] min-w-[42px] rounded-[4px] border border-white/[0.08] text-[#F5F3F7]/65 hover:border-[#FF2E93]/50 hover:text-[#FF2E93] inline-flex items-center justify-center transition cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>
+
+          {showAudit && !editing && (
+            <PatternAuditPanel
+              t={t}
+              lang={lang}
+              project={tutorialProject}
+              onClose={() => setShowAudit(false)}
+            />
+          )}
+
+          {showScaler && !editing && (
+            <PatternScalerPanel
+              t={t}
+              project={tutorialProject}
+              onClose={() => setShowScaler(false)}
+              onApplyRows={(scaledRows, label) => {
+                onUpdateProject(
+                  {
+                    ...tutorialProject,
+                    rows: scaledRows,
+                    subtitle: `${tutorialProject.subtitle.split(' · ')[0]} · ${label}`,
+                    currentRow: Math.min(tutorialProject.currentRow, scaledRows.length),
+                    completedRows: tutorialProject.completedRows.filter((n) => n <= scaledRows.length),
+                    updatedAt: new Date().toISOString(),
+                  },
+                  'scaled'
+                );
+                setShowScaler(false);
+              }}
+              onSaveCopy={(copyTitle, scaledRows) => {
+                const now = new Date().toISOString();
+                const copy: CrochetProject = {
+                  ...tutorialProject,
+                  id: `pat-scaled-${Date.now()}`,
+                  title: copyTitle,
+                  rows: scaledRows,
+                  currentRow: 1,
+                  currentStitch: 0,
+                  completedRows: [],
+                  totalStitchesLogged: 0,
+                  rescuesCount: 0,
+                  createdAt: now,
+                  updatedAt: now,
+                };
+                onAddProject(copy);
+                setTutorialId(copy.id);
+                setJustCreatedId(copy.id);
+                setShowScaler(false);
+              }}
+            />
+          )}
+
+          {showJournal && !editing && (
+            <ProjectJournalPanel
+              t={t}
+              lang={lang}
+              project={tutorialProject}
+              snapshots={snapshots}
+              onSaveSnapshot={(opts) => onSaveSnapshot(tutorialProject.id, opts)}
+              onRestoreSnapshot={onRestoreSnapshot}
+              onDeleteSnapshot={onDeleteSnapshot}
+              onClose={() => setShowJournal(false)}
+            />
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {tutorialProject.materials.length > 0 && (
@@ -363,65 +664,221 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
           </div>
 
           <div className="space-y-3 pt-2">
-            <h2 className="font-display text-lg font-bold text-white">
-              {t.patterns.stepsTitle}
-            </h2>
-            <div className="divide-y divide-white/[0.08] border border-white/[0.08] rounded-[8px] overflow-hidden">
-              {tutorialProject.rows.map((row) => {
-                const done = tutorialProject.completedRows.includes(row.rowNumber);
-                return (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg font-bold text-white">
+                {t.patterns.stepsTitle}
+              </h2>
+              {editing && (
+                <button
+                  type="button"
+                  data-testid="edit-add-row-btn"
+                  onClick={() =>
+                    setDraftRows((prev) => [
+                      ...prev,
+                      {
+                        rowNumber: prev.length + 1,
+                        stitches: prev[prev.length - 1]?.stitches || 12,
+                        instruction: '',
+                        recoveryTip: '',
+                      },
+                    ])
+                  }
+                  className="min-h-[36px] px-3.5 rounded-[4px] bg-[#FF2E93]/15 border border-[#FF2E93] text-white font-mono text-[11px] font-bold uppercase tracking-[0.05em] inline-flex items-center gap-1.5 hover:bg-[#FF2E93]/30 transition cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{t.patterns.addRowBtn}</span>
+                </button>
+              )}
+            </div>
+
+            {editing ? (
+              <div className="space-y-3">
+                {draftRows.map((row, idx) => (
                   <div
-                    key={row.rowNumber}
-                    className={`p-4 sm:p-5 flex flex-col sm:flex-row sm:items-start gap-4 transition ${
-                      done ? 'bg-[#00F5A0]/[0.06]' : 'bg-[#111018]'
-                    }`}
+                    key={idx}
+                    className="rounded-[8px] border border-white/[0.1] bg-[#111018] p-4 space-y-3"
                   >
-                    <button
-                      type="button"
-                      onClick={() => onToggleRowDone(tutorialProject.id, row.rowNumber)}
-                      aria-label={`${t.patterns.markDone} ${t.tracker.row} ${row.rowNumber}`}
-                      className={`w-10 h-10 rounded-[4px] flex items-center justify-center shrink-0 font-mono text-sm font-bold transition cursor-pointer ${
-                        done
-                          ? 'bg-[#00F5A0] text-[#0F0E13]'
-                          : 'bg-[#FF2E93]/15 border border-[#FF2E93]/40 text-[#FF2E93] hover:bg-[#FF2E93]/25'
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="font-mono text-xs font-bold text-[#FF2E93] uppercase">
+                        {t.tracker.row} {idx + 1}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <label className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[#F5F3F7]/70">
+                          <span>{t.tracker.stitches}:</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={1000}
+                            value={row.stitches}
+                            onChange={(e) => {
+                              const val = Math.max(1, Number(e.target.value) || 1);
+                              setDraftRows((prev) =>
+                                prev.map((r, i) => (i === idx ? { ...r, stitches: val } : r))
+                              );
+                            }}
+                            className="w-20 min-h-[34px] rounded-[4px] border border-white/[0.12] bg-[#1A1824] px-2 font-mono text-xs text-white tabular-nums outline-none"
+                          />
+                        </label>
+                        {draftRows.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label={t.patterns.removeRowBtn}
+                            onClick={() =>
+                              setDraftRows((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="w-8 h-8 rounded-[4px] border border-white/[0.1] text-[#F5F3F7]/65 hover:border-[#FF2E93] hover:text-[#FF2E93] grid place-items-center cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <label className="block space-y-1">
+                      <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#F5F3F7]/55">
+                        {t.patterns.rowInstructionLabel}
+                      </span>
+                      <input
+                        type="text"
+                        value={row.instruction}
+                        placeholder={t.patterns.rowInstructionLabel}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDraftRows((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, instruction: val } : r))
+                          );
+                        }}
+                        className="w-full min-h-[38px] rounded-[4px] border border-white/[0.1] bg-[#1A1824] px-3 text-sm text-white placeholder:text-[#F5F3F7]/35 outline-none focus:border-[#FF2E93]/60"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="font-mono text-[10px] uppercase tracking-[0.06em] text-[#FF2E93]/80">
+                        {t.patterns.rowRecoveryLabel}
+                      </span>
+                      <input
+                        type="text"
+                        value={row.recoveryTip}
+                        placeholder={t.patterns.rowRecoveryLabel}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDraftRows((prev) =>
+                            prev.map((r, i) => (i === idx ? { ...r, recoveryTip: val } : r))
+                          );
+                        }}
+                        className="w-full min-h-[36px] rounded-[4px] border border-white/[0.08] bg-[#1A1824] px-3 text-xs text-[#F5F3F7]/85 placeholder:text-[#F5F3F7]/30 outline-none focus:border-[#FF2E93]/50"
+                      />
+                    </label>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="divide-y divide-white/[0.08] border border-white/[0.08] rounded-[8px] overflow-hidden">
+                {tutorialProject.rows.map((row, rIdx) => {
+                  const done = tutorialProject.completedRows.includes(row.rowNumber);
+                  const rowKey = `${tutorialProject.id}:${row.rowNumber}`;
+                  const explained = rowExplanations[rowKey];
+                  const isExplaining = explainingRowKey === rowKey;
+                  const prevRow = rIdx > 0 ? tutorialProject.rows[rIdx - 1] : undefined;
+                  return (
+                    <div
+                      key={row.rowNumber}
+                      className={`p-4 sm:p-5 flex flex-col sm:flex-row sm:items-start gap-4 transition ${
+                        done ? 'bg-[#00F5A0]/[0.06]' : 'bg-[#111018]'
                       }`}
                     >
-                      {done ? <Check className="w-5 h-5" /> : row.rowNumber}
-                    </button>
-                    <div className="flex-1 min-w-0 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-[#F5F3F7]/65 tabular-nums">
-                        <span className="font-bold text-white">
-                          {t.tracker.row} {row.rowNumber}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          {row.stitches} {t.tracker.stitches}
-                        </span>
+                      <button
+                        type="button"
+                        onClick={() => onToggleRowDone(tutorialProject.id, row.rowNumber)}
+                        aria-label={`${t.patterns.markDone} ${t.tracker.row} ${row.rowNumber}`}
+                        className={`w-10 h-10 rounded-[4px] flex items-center justify-center shrink-0 font-mono text-sm font-bold transition cursor-pointer ${
+                          done
+                            ? 'bg-[#00F5A0] text-[#0F0E13]'
+                            : 'bg-[#FF2E93]/15 border border-[#FF2E93]/40 text-[#FF2E93] hover:bg-[#FF2E93]/25'
+                        }`}
+                      >
+                        {done ? <Check className="w-5 h-5" /> : row.rowNumber}
+                      </button>
+                      <div className="flex-1 min-w-0 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-[#F5F3F7]/65 tabular-nums">
+                          <span className="font-bold text-white">
+                            {t.tracker.row} {row.rowNumber}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>
+                            {row.stitches} {t.tracker.stitches}
+                          </span>
+                        </div>
+                        <p className="text-[15px] text-[#F5F3F7] leading-relaxed">
+                          {row.instruction}
+                        </p>
+                        <p className="text-xs text-[#F5F3F7]/65 leading-relaxed">
+                          <span className="font-mono font-bold text-[#FF2E93]">
+                            {t.tracker.recoveryTipLabel}:{' '}
+                          </span>
+                          {row.recoveryTip}
+                        </p>
+                        {explained && (
+                          <RowExplanationCard
+                            t={t}
+                            explanation={explained}
+                            onClose={() =>
+                              setRowExplanations((prev) => {
+                                const next = { ...prev };
+                                delete next[rowKey];
+                                return next;
+                              })
+                            }
+                          />
+                        )}
                       </div>
-                      <p className="text-[15px] text-[#F5F3F7] leading-relaxed">
-                        {row.instruction}
-                      </p>
-                      <p className="text-xs text-[#F5F3F7]/65 leading-relaxed">
-                        <span className="font-mono font-bold text-[#FF2E93]">
-                          {t.tracker.recoveryTipLabel}:{' '}
-                        </span>
-                        {row.recoveryTip}
-                      </p>
+                      <div className="flex sm:flex-col gap-2 shrink-0 self-start">
+                        <button
+                          type="button"
+                          onClick={() => speakStep(`${t.tracker.row} ${row.rowNumber}. ${row.instruction}`)}
+                          className="min-h-[36px] px-3 rounded-[4px] border border-white/[0.08] bg-[#1F1D2B] font-mono text-[10px] font-bold uppercase tracking-[0.04em] text-[#F5F3F7] inline-flex items-center justify-center gap-1.5 hover:border-[#FF2E93] hover:text-[#FF2E93] transition whitespace-nowrap cursor-pointer"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                          <span>{t.patterns.readStep}</span>
+                        </button>
+                        <button
+                          type="button"
+                          data-testid={`explain-row-btn-${row.rowNumber}`}
+                          disabled={isExplaining}
+                          onClick={() => handleExplainRow(tutorialProject, row, prevRow)}
+                          className={`min-h-[36px] px-3 rounded-[4px] border font-mono text-[10px] font-bold uppercase tracking-[0.04em] inline-flex items-center justify-center gap-1.5 transition whitespace-nowrap cursor-pointer ${
+                            explained
+                              ? 'border-[#00F5A0] bg-[#00F5A0]/15 text-[#00F5A0]'
+                              : 'border-white/[0.08] bg-[#1F1D2B] text-[#00F5A0] hover:border-[#00F5A0]'
+                          }`}
+                        >
+                          {isExplaining ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <HelpCircle className="w-3.5 h-3.5" />
+                          )}
+                          <span>{t.patterns.explainBtn}</span>
+                        </button>
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => speakStep(`${t.tracker.row} ${row.rowNumber}. ${row.instruction}`)}
-                      className="min-h-[38px] px-3.5 rounded-[4px] border border-white/[0.08] bg-[#1F1D2B] font-mono text-[11px] font-bold uppercase tracking-[0.04em] text-[#F5F3F7] inline-flex items-center gap-1.5 hover:border-[#FF2E93] hover:text-[#FF2E93] transition shrink-0 self-start cursor-pointer"
-                    >
-                      <Volume2 className="w-4 h-4" />
-                      <span>{t.patterns.readStep}</span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {!editing && (
+              <div className="pt-3">
+                <CustomLineExplainer t={t} lang={lang} project={tutorialProject} />
+              </div>
+            )}
           </div>
         </div>
+
+        {showExport && (
+          <PatternExportModal
+            t={t}
+            project={tutorialProject}
+            onClose={() => setShowExport(false)}
+          />
+        )}
       </div>
     );
   }

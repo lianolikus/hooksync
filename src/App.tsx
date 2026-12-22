@@ -23,6 +23,10 @@ import {
   jumpToRow,
 } from './lib/stitchEngine';
 import {
+  createProjectSnapshot,
+  restoreProjectFromSnapshot,
+} from './lib/patternIntelligence';
+import {
   deleteCloudProject,
   deleteCloudRescue,
   fetchCloudProjects,
@@ -31,19 +35,26 @@ import {
   loadLocalLanguage,
   loadLocalProjects,
   loadLocalRescues,
+  loadLocalSessions,
+  loadLocalSnapshots,
   saveCloudProject,
   saveCloudRescue,
   saveLocalActiveProjectId,
   saveLocalLanguage,
   saveLocalProjects,
   saveLocalRescues,
+  saveLocalSessions,
+  saveLocalSnapshots,
   syncUserProfile,
 } from './lib/storageService';
 import type {
   AppView,
   CrochetProject,
+  CrochetSession,
   HistoryEntry,
   Language,
+  ProjectSnapshot,
+  ProjectSnapshotEvent,
   RescueReport,
 } from './types/hooksync';
 import { TrackerView } from './components/TrackerView';
@@ -69,6 +80,8 @@ export default function App() {
     const saved = loadLocalRescues();
     return saved ?? [createSampleRescueReport(loadLocalLanguage())];
   });
+  const [sessions, setSessions] = useState<CrochetSession[]>(() => loadLocalSessions());
+  const [snapshots, setSnapshots] = useState<ProjectSnapshot[]>(() => loadLocalSnapshots());
   const [undoStack, setUndoStack] = useState<Record<string, HistoryEntry[]>>({});
 
   // Firebase Auth & Sync state
@@ -105,6 +118,14 @@ export default function App() {
   useEffect(() => {
     saveLocalRescues(rescues);
   }, [rescues]);
+
+  useEffect(() => {
+    saveLocalSessions(sessions);
+  }, [sessions]);
+
+  useEffect(() => {
+    saveLocalSnapshots(snapshots);
+  }, [snapshots]);
 
   // Startup Firestore connectivity check & Auth state listener
   useEffect(() => {
@@ -287,13 +308,68 @@ export default function App() {
     );
   }, [activeProject.id, undoStack, scheduleCloudProjectSave]);
 
+  const recordSnapshot = useCallback(
+    (
+      project: CrochetProject,
+      event: ProjectSnapshotEvent,
+      options?: { label?: string; note?: string; gauge?: string; photoPreview?: string }
+    ) => {
+      const snap = createProjectSnapshot(project, event, options);
+      setSnapshots((prev) => [snap, ...prev.slice(0, 59)]);
+    },
+    []
+  );
+
   const handleAddProject = (project: CrochetProject) => {
     setProjects((prev) => [project, ...prev]);
     setActiveProjectId(project.id);
+    recordSnapshot(project, 'created', { label: project.title });
     if (auth.currentUser) {
       saveCloudProject(project).catch((err) => console.error(err));
     }
   };
+
+  const handleUpdateProject = useCallback(
+    (updated: CrochetProject, event: ProjectSnapshotEvent = 'edited') => {
+      setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      recordSnapshot(updated, event, { label: updated.subtitle });
+      scheduleCloudProjectSave(updated);
+    },
+    [recordSnapshot, scheduleCloudProjectSave]
+  );
+
+  const handleSaveManualSnapshot = useCallback(
+    (
+      projectId: string,
+      opts: { label?: string; note?: string; gauge?: string; photoPreview?: string }
+    ) => {
+      const proj = projects.find((p) => p.id === projectId);
+      if (!proj) return;
+      recordSnapshot(proj, 'manual', opts);
+    },
+    [projects, recordSnapshot]
+  );
+
+  const handleRestoreSnapshot = useCallback(
+    (snapshot: ProjectSnapshot) => {
+      setProjects((prev) =>
+        prev.map((p) => {
+          if (p.id !== snapshot.projectId) return p;
+          // Auto-backup current state before rollback so nothing is lost
+          const backup = createProjectSnapshot(p, 'restored', { label: `${p.title} (auto-backup)` });
+          setSnapshots((oldSnaps) => [backup, ...oldSnaps.slice(0, 59)]);
+          const next = restoreProjectFromSnapshot(p, snapshot);
+          scheduleCloudProjectSave(next);
+          return next;
+        })
+      );
+    },
+    [scheduleCloudProjectSave]
+  );
+
+  const handleDeleteSnapshot = useCallback((snapshotId: string) => {
+    setSnapshots((prev) => prev.filter((s) => s.id !== snapshotId));
+  }, []);
 
   const handleDeleteProject = (id: string) => {
     setProjects((prev) => {
@@ -334,6 +410,7 @@ export default function App() {
         prev.map((p) => {
           if (p.id !== report.projectId) return p;
           const next = { ...p, rescuesCount: p.rescuesCount + 1, updatedAt: new Date().toISOString() };
+          recordSnapshot(next, 'rescued', { label: report.summary.slice(0, 60), note: report.summary });
           scheduleCloudProjectSave(next);
           return next;
         })
@@ -343,6 +420,14 @@ export default function App() {
       saveCloudRescue(report).catch((err) => console.error(err));
     }
   };
+
+  const handleUpdateRescue = (updated: RescueReport) => {
+    setRescues((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+  };
+
+  const handleSaveSession = useCallback((session: CrochetSession) => {
+    setSessions((prev) => [...prev.slice(-99), session]);
+  }, []);
 
   const handleDeleteRescue = (id: string) => {
     setRescues((prev) => prev.filter((r) => r.id !== id));
@@ -533,6 +618,7 @@ export default function App() {
             onJumpToRow={handleJumpToRow}
             onUndo={handleUndo}
             onOpenRescue={() => setView('rescue')}
+            onSaveSession={handleSaveSession}
             focusCounterKey={focusCounterKey}
           />
         )}
@@ -544,6 +630,7 @@ export default function App() {
             projects={projects}
             rescues={rescues}
             onSaveRescue={handleSaveRescue}
+            onUpdateRescue={handleUpdateRescue}
             onDeleteRescue={handleDeleteRescue}
           />
         )}
@@ -553,19 +640,26 @@ export default function App() {
             t={t}
             lang={lang}
             projects={projects}
+            snapshots={snapshots}
             onAddProject={handleAddProject}
+            onUpdateProject={handleUpdateProject}
             onDeleteProject={handleDeleteProject}
             onStartProject={handleStartProject}
             onCreateFromEstimate={handleCreateBlankProject}
             onToggleRowDone={handleToggleRowDone}
+            onSaveSnapshot={handleSaveManualSnapshot}
+            onRestoreSnapshot={handleRestoreSnapshot}
+            onDeleteSnapshot={handleDeleteSnapshot}
           />
         )}
 
         {view === 'progress' && (
           <ProgressView
             t={t}
+            lang={lang}
             projects={projects}
             rescues={rescues}
+            sessions={sessions}
             user={user}
             syncing={syncing}
             syncError={syncError}

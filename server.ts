@@ -106,12 +106,56 @@ const patternSchema = z.object({
   language: z.enum(['ru', 'uk', 'en']).default('ru'),
 });
 
+const chatTurnSchema = z.object({
+  role: z.enum(['user', 'assistant']),
+  text: z.string().min(1).max(1200),
+});
+
+const rescueFollowupSchema = z.object({
+  reportSummary: z.string().min(1).max(1500),
+  errorsSummary: z.string().max(1500).optional(),
+  unravelSummary: z.string().max(1200).optional(),
+  twistsSummary: z.string().max(1200).optional(),
+  history: z.array(chatTurnSchema).max(16).optional(),
+  question: z.string().min(1).max(600),
+  language: z.enum(['ru', 'uk', 'en']).default('ru'),
+});
+
 const voiceAskSchema = z.object({
   question: z.string().min(1).max(500),
   projectTitle: z.string().max(200).optional(),
   currentRow: z.number().int().min(1).max(500).optional(),
   currentStitch: z.number().int().min(0).max(1000).optional(),
   rowInstruction: z.string().max(1000).optional(),
+  history: z.array(chatTurnSchema).max(12).optional(),
+  language: z.enum(['ru', 'uk', 'en']).default('ru'),
+});
+
+const patternAuditSchema = z.object({
+  title: z.string().min(1).max(200),
+  hookSize: z.string().max(60).optional(),
+  yarnWeight: z.string().max(120).optional(),
+  skillLevel: z.enum(['beginner', 'intermediate', 'advanced']).optional(),
+  rows: z
+    .array(
+      z.object({
+        rowNumber: z.number().int().min(1).max(500),
+        stitches: z.number().int().min(1).max(2000),
+        instruction: z.string().max(1200),
+      })
+    )
+    .min(1)
+    .max(120),
+  language: z.enum(['ru', 'uk', 'en']).default('ru'),
+});
+
+const explainRowSchema = z.object({
+  line: z.string().min(2).max(1500),
+  rowNumber: z.number().int().min(1).max(500).optional(),
+  expectedStitches: z.number().int().min(1).max(2000).optional(),
+  prevRowStitches: z.number().int().min(1).max(2000).optional(),
+  projectTitle: z.string().max(200).optional(),
+  glossaryText: z.string().max(2000).optional(),
   language: z.enum(['ru', 'uk', 'en']).default('ru'),
 });
 
@@ -160,6 +204,16 @@ async function startServer() {
             properties: {
               summary: { type: 'string' },
               confidenceLabel: { type: 'string' },
+              verdict: {
+                type: 'object',
+                properties: {
+                  decision: { type: 'string', enum: ['frog', 'keep', 'hybrid'] },
+                  headline: { type: 'string' },
+                  reason: { type: 'string' },
+                  effortScore: { type: 'integer' },
+                },
+                required: ['decision', 'headline', 'reason', 'effortScore'],
+              },
               errors: {
                 type: 'array',
                 items: {
@@ -201,6 +255,7 @@ async function startServer() {
             required: [
               'summary',
               'confidenceLabel',
+              'verdict',
               'errors',
               'unravelPlan',
               'creativeTwists',
@@ -358,6 +413,49 @@ async function startServer() {
     }
   });
 
+  app.post('/api/rescue/followup', async (req: Request, res: Response) => {
+    const parsed = rescueFollowupSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid follow-up question.' });
+      return;
+    }
+
+    const { reportSummary, errorsSummary, unravelSummary, twistsSummary, history, question, language } =
+      parsed.data;
+    const langName = LANGUAGE_NAMES[language];
+    const transcript = (history ?? [])
+      .slice(-10)
+      .map((turn) => `${turn.role === 'user' ? 'Crocheter' : 'HookSync'}: ${turn.text}`)
+      .join('\n');
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        system_instruction: `You are HookSync Mistake Rescue Coach helping a crocheter step-by-step after analyzing their mistake. Reply exclusively in ${langName} in 2 to 3 crisp, practical sentences (no markdown headers). Focus on the smallest safe fix, stitch counts, or turning the quirk into design.`,
+        input: [
+          `Rescue diagnosis summary: ${reportSummary}`,
+          errorsSummary ? `Detected issues: ${errorsSummary}` : '',
+          unravelSummary ? `Minimal unravel plan: ${unravelSummary}` : '',
+          twistsSummary ? `Creative twists: ${twistsSummary}` : '',
+          transcript ? `Conversation so far:\n${transcript}` : '',
+          `Follow-up question from crocheter: ${question}`,
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+      });
+      const reply = interaction.output_text?.trim();
+      if (!reply) {
+        res.status(502).json({ error: 'Empty rescue follow-up response.' });
+        return;
+      }
+      res.json({ reply });
+    } catch (err) {
+      const apiErr = extractApiError(err);
+      res.status(apiErr.status).json({ error: apiErr.message });
+    }
+  });
+
   app.post('/api/voice/ask', async (req: Request, res: Response) => {
     const parsed = voiceAskSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -365,15 +463,26 @@ async function startServer() {
       return;
     }
 
-    const { question, projectTitle, currentRow, currentStitch, rowInstruction, language } = parsed.data;
+    const { question, projectTitle, currentRow, currentStitch, rowInstruction, history, language } =
+      parsed.data;
     const langName = LANGUAGE_NAMES[language];
+    const transcript = (history ?? [])
+      .slice(-8)
+      .map((turn) => `${turn.role === 'user' ? 'User' : 'HookSync'}: ${turn.text}`)
+      .join('\n');
 
     try {
       const interaction = await ai.interactions.create({
         model: 'gemini-helium',
         store: false,
-        system_instruction: `You are HookSync, a warm hands-free voice crochet assistant. Reply in ${langName} in 1 to 2 short, spoken-friendly sentences (no markdown, no bullet lists, no emojis) so it sounds natural when read aloud while the user's hands are busy with yarn.`,
-        input: `Project: ${projectTitle ?? 'Custom'}. Current row: ${currentRow ?? 1}, stitch: ${currentStitch ?? 0}. Current row instruction: ${rowInstruction ?? 'Freeform'}. User said: "${question}"`,
+        system_instruction: `You are HookSync, a warm hands-free multi-turn voice crochet coach. Reply in ${langName} in 1 to 2 short, spoken-friendly sentences (no markdown, no bullet lists, no emojis) so it sounds natural when read aloud while the user's hands are busy with yarn. Use conversation history to answer follow-up questions accurately.`,
+        input: [
+          `Project: ${projectTitle ?? 'Custom'}. Current row: ${currentRow ?? 1}, stitch: ${currentStitch ?? 0}. Current row instruction: ${rowInstruction ?? 'Freeform'}.`,
+          transcript ? `Recent conversation:\n${transcript}` : '',
+          `User said: "${question}"`,
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
       });
       const reply = interaction.output_text?.trim();
       if (!reply) {
@@ -381,6 +490,142 @@ async function startServer() {
         return;
       }
       res.json({ reply });
+    } catch (err) {
+      const apiErr = extractApiError(err);
+      res.status(apiErr.status).json({ error: apiErr.message });
+    }
+  });
+
+  app.post('/api/patterns/audit', async (req: Request, res: Response) => {
+    const parsed = patternAuditSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid pattern data for audit.' });
+      return;
+    }
+
+    const { title, hookSize, yarnWeight, skillLevel, rows, language } = parsed.data;
+    const langName = LANGUAGE_NAMES[language];
+    const formattedRows = rows
+      .map((r) => `Row ${r.rowNumber} (target ${r.stitches} st): ${r.instruction}`)
+      .join('\n');
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        system_instruction: `You are HookSync Pattern Auditor — a technical crochet editor who checks patterns BEFORE the maker starts crocheting. Respond exclusively in ${langName}. Verify stitch math row by row, check whether increases/decreases explain stitch count deltas, look for suspicious jumps, symmetry errors, or likely author typos, and assess whether the shaping makes sense for the finished item ("${title}"). Be honest, concrete, and concise.`,
+        input: [
+          `Pattern: ${title}`,
+          hookSize ? `Hook: ${hookSize}` : '',
+          yarnWeight ? `Yarn: ${yarnWeight}` : '',
+          skillLevel ? `Level: ${skillLevel}` : '',
+          `Rows:\n${formattedRows}`,
+          `Return a pre-flight readiness verdict ("ready", "check", or "fix"), integer score 0-100, concise summary, and any specific issues (empty array if spotless).`,
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              status: { type: 'string', enum: ['ready', 'check', 'fix'] },
+              score: { type: 'integer' },
+              summary: { type: 'string' },
+              issues: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    rowNumber: { type: ['integer', 'null'] },
+                    category: {
+                      type: 'string',
+                      enum: ['count-mismatch', 'shaping-jump', 'sequence', 'missing-info', 'author-error'],
+                    },
+                    severity: { type: 'string', enum: ['low', 'medium', 'high'] },
+                    title: { type: 'string' },
+                    detail: { type: 'string' },
+                    suggestion: { type: 'string' },
+                  },
+                  required: ['rowNumber', 'category', 'severity', 'title', 'detail', 'suggestion'],
+                },
+              },
+            },
+            required: ['status', 'score', 'summary', 'issues'],
+          },
+        },
+      });
+
+      const rawText = interaction.output_text?.trim();
+      if (!rawText) {
+        res.status(502).json({ error: 'Gemini returned an empty audit report.' });
+        return;
+      }
+      const audit = JSON.parse(rawText);
+      res.json({
+        report: {
+          ...audit,
+          checkedByAi: true,
+          checkedAt: new Date().toISOString(),
+        },
+      });
+    } catch (err) {
+      const apiErr = extractApiError(err);
+      res.status(apiErr.status).json({ error: apiErr.message });
+    }
+  });
+
+  app.post('/api/patterns/explain-row', async (req: Request, res: Response) => {
+    const parsed = explainRowSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Invalid row line for explanation.' });
+      return;
+    }
+
+    const { line, rowNumber, expectedStitches, prevRowStitches, projectTitle, glossaryText, language } =
+      parsed.data;
+    const langName = LANGUAGE_NAMES[language];
+
+    try {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        store: false,
+        system_instruction: `You are HookSync Pattern Translator. Explain a confusing crochet pattern line or PDF excerpt in plain, friendly everyday ${langName}. Show what it physically shapes in the garment, list the exact sequence of actions as short steps, give a crystal-clear stitch-counting walkthrough example, and highlight one mistake to watch out for.`,
+        input: [
+          projectTitle ? `Project: ${projectTitle}` : '',
+          rowNumber ? `Row number: ${rowNumber}` : '',
+          prevRowStitches ? `Previous row stitch count: ${prevRowStitches}` : '',
+          expectedStitches ? `Declared target stitch count: ${expectedStitches}` : '',
+          glossaryText ? `Abbreviations glossary:\n${glossaryText}` : '',
+          `Line to explain:\n"${line}"`,
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              plainSummary: { type: 'string' },
+              steps: { type: 'array', items: { type: 'string' } },
+              countExample: { type: 'string' },
+              stitchTotalExpected: { type: ['integer', 'null'] },
+              watchOut: { type: 'string' },
+            },
+            required: ['plainSummary', 'steps', 'countExample', 'stitchTotalExpected', 'watchOut'],
+          },
+        },
+      });
+
+      const rawText = interaction.output_text?.trim();
+      if (!rawText) {
+        res.status(502).json({ error: 'Gemini returned an empty row explanation.' });
+        return;
+      }
+      const explanation = JSON.parse(rawText);
+      res.json({ explanation });
     } catch (err) {
       const apiErr = extractApiError(err);
       res.status(apiErr.status).json({ error: apiErr.message });

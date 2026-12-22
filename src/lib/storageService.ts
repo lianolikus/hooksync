@@ -12,10 +12,18 @@ import {
   where,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
-import type { CrochetProject, Language, RescueReport } from '../types/hooksync';
+import type {
+  CrochetProject,
+  CrochetSession,
+  Language,
+  ProjectSnapshot,
+  RescueReport,
+} from '../types/hooksync';
 
 const PROJECTS_KEY = 'hooksync_projects_v1';
 const RESCUES_KEY = 'hooksync_rescues_v1';
+const SESSIONS_KEY = 'hooksync_sessions_v1';
+const SNAPSHOTS_KEY = 'hooksync_snapshots_v1';
 const ACTIVE_PROJECT_KEY = 'hooksync_active_project_v1';
 const LANG_KEY = 'hooksync_lang_v1';
 
@@ -99,6 +107,56 @@ export function saveLocalRescues(rescues: RescueReport[]): void {
         : r
     );
     localStorage.setItem(RESCUES_KEY, JSON.stringify(compact));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadLocalSessions(): CrochetSession[] {
+  try {
+    const raw = localStorage.getItem(SESSIONS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalSessions(sessions: CrochetSession[]): void {
+  try {
+    localStorage.setItem(SESSIONS_KEY, JSON.stringify(sessions.slice(-100)));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadLocalSnapshots(): ProjectSnapshot[] {
+  try {
+    const raw = localStorage.getItem(SNAPSHOTS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalSnapshots(snapshots: ProjectSnapshot[]): void {
+  try {
+    // Keep up to 60 snapshots; keep inline photo previews only on the latest 8 with photos
+    let photosKept = 0;
+    const compact = snapshots.slice(0, 60).map((s) => {
+      if (s.photoPreview && s.photoPreview.startsWith('data:')) {
+        if (photosKept < 8) {
+          photosKept++;
+          return s;
+        }
+        return { ...s, photoPreview: undefined };
+      }
+      return s;
+    });
+    localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(compact));
   } catch {
     // ignore quota errors
   }
