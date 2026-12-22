@@ -136,9 +136,13 @@ export interface Translations {
       idea: string;
       media: string;
       youtube: string;
+      estimator: string;
     };
     librarySubtitle: string;
     openInTracker: string;
+    startBtn: string;
+    continueTracking: string;
+    startOver: string;
     viewTutorial: string;
     rowsCount: string;
     sourceLabels: {
@@ -170,6 +174,9 @@ export interface Translations {
     textPasteLabel: string;
     textPastePlaceholder: string;
     generateCta: string;
+    generateAndStartCta: string;
+    readyToStartBanner: string;
+    estimateFromPattern: string;
     generating: string;
     errorInputRequired: string;
     tutorialBack: string;
@@ -180,6 +187,76 @@ export interface Translations {
     readStep: string;
     startTracking: string;
     deletePattern: string;
+  };
+  estimator: {
+    title: string;
+    subtitle: string;
+    presetsLabel: string;
+    presets: {
+      scarf: string;
+      beanie: string;
+      tote: string;
+      babyBlanket: string;
+      throw: string;
+      cardigan: string;
+    };
+    unitCm: string;
+    unitIn: string;
+    unitMeters: string;
+    unitYards: string;
+    unitGrams: string;
+    dimensionsTitle: string;
+    width: string;
+    length: string;
+    pieces: string;
+    gaugeTitle: string;
+    swatchWidth: string;
+    swatchHeight: string;
+    swatchStitches: string;
+    swatchRows: string;
+    measuredSwatchLabel: string;
+    measuredSwatchHint: string;
+    measuredSwatchPlaceholder: string;
+    exactModeTag: string;
+    estimatedModeTag: string;
+    yarnTitle: string;
+    stitchType: string;
+    stitchTypes: {
+      sc: string;
+      hdc: string;
+      dc: string;
+      tr: string;
+      shell: string;
+    };
+    yarnWeight: string;
+    yarnWeights: {
+      lace: string;
+      sport: string;
+      dk: string;
+      worsted: string;
+      bulky: string;
+    };
+    metersPerBall: string;
+    gramsPerBall: string;
+    bufferPercent: string;
+    totalRequired: string;
+    ballsNeeded: string;
+    ballsUnit: string;
+    estimatedWeight: string;
+    totalStitches: string;
+    totalRows: string;
+    stitchesPerRow: string;
+    areaLabel: string;
+    per10cm: string;
+    baseMeterage: string;
+    bufferMeterage: string;
+    formulaNoteExact: string;
+    formulaNoteEstimated: string;
+    createProjectTitle: string;
+    createProjectNameLabel: string;
+    createProjectBtn: string;
+    defaultProjectName: string;
+    resetBtn: string;
   };
   progress: {
     title: string;
@@ -365,9 +442,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         idea: 'Идея / AI',
         media: 'Фото / PDF',
         youtube: 'YouTube / Текст',
+        estimator: 'Расчёт пряжи',
       },
       librarySubtitle: 'Нажмите на схему, чтобы открыть пошаговый урок или запустить голосовой счётчик.',
       openInTracker: 'В трекер',
+      startBtn: 'Начать',
+      continueTracking: 'Продолжить',
+      startOver: 'Начать заново',
       viewTutorial: 'Открыть урок',
       rowsCount: 'рядов',
       sourceLabels: {
@@ -399,6 +480,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       textPasteLabel: 'Или вставьте сырой текст / описание схемы',
       textPastePlaceholder: '1 ряд: 6 сбн в КА (6)\n2 ряд: 6 пр (12)...',
       generateCta: 'Создать пошаговый урок',
+      generateAndStartCta: 'Создать и начать',
+      readyToStartBanner: 'Схема готова — можно сразу начинать вязать с 1-го ряда.',
+      estimateFromPattern: 'Рассчитать пряжу',
       generating: 'Разбираю схему по рядам...',
       errorInputRequired: 'Заполните описание, прикрепите файл или вставьте ссылку/текст.',
       tutorialBack: 'Назад к схемам',
@@ -409,6 +493,76 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       readStep: 'Озвучить',
       startTracking: 'Запустить голосовой счётчик',
       deletePattern: 'Удалить схему',
+    },
+    estimator: {
+      title: 'Калькулятор пряжи',
+      subtitle: 'Рассчитайте точный метраж, вес и количество мотков по вашему образцу плотности и размерам изделия.',
+      presetsLabel: 'Быстрые шаблоны',
+      presets: {
+        scarf: 'Шарф',
+        beanie: 'Шапка',
+        tote: 'Шопер',
+        babyBlanket: 'Детский плед',
+        throw: 'Плед',
+        cardigan: 'Кардиган',
+      },
+      unitCm: 'см',
+      unitIn: 'дюймы',
+      unitMeters: 'м',
+      unitYards: 'ярд',
+      unitGrams: 'г',
+      dimensionsTitle: 'Размеры изделия',
+      width: 'Ширина',
+      length: 'Длина',
+      pieces: 'Деталей',
+      gaugeTitle: 'Образец плотности',
+      swatchWidth: 'Ширина образца',
+      swatchHeight: 'Высота образца',
+      swatchStitches: 'Петель в образце',
+      swatchRows: 'Рядов в образце',
+      measuredSwatchLabel: 'Точный метраж на образец (опц.)',
+      measuredSwatchHint: 'Если распустите или взвесите связанный образец и укажете метраж, расчёт станет точным.',
+      measuredSwatchPlaceholder: 'Напр., 14.5',
+      exactModeTag: 'По вашему образцу',
+      estimatedModeTag: 'По геометрии петли',
+      yarnTitle: 'Узор, пряжа и моток',
+      stitchType: 'Основной узор',
+      stitchTypes: {
+        sc: 'СБН (плотный)',
+        hdc: 'ПСН (полустолбик)',
+        dc: 'ССН (с накидом)',
+        tr: 'СС2Н (высокий)',
+        shell: 'Ракушки / ажур',
+      },
+      yarnWeight: 'Толщина пряжи',
+      yarnWeights: {
+        lace: 'Lace / ирис',
+        sport: 'Sport / тонкая',
+        dk: 'DK / средняя',
+        worsted: 'Worsted / Aran',
+        bulky: 'Bulky / толстая',
+      },
+      metersPerBall: 'Метров в мотке',
+      gramsPerBall: 'Граммов в мотке',
+      bufferPercent: 'Запас на хвостики и узлы',
+      totalRequired: 'Нужно пряжи',
+      ballsNeeded: 'Мотков',
+      ballsUnit: 'шт',
+      estimatedWeight: 'Вес пряжи',
+      totalStitches: 'Всего петель',
+      totalRows: 'Всего рядов',
+      stitchesPerRow: 'Петель в ряду',
+      areaLabel: 'Площадь',
+      per10cm: 'На 10×10 см',
+      baseMeterage: 'Основное полотно',
+      bufferMeterage: 'Запас',
+      formulaNoteExact: 'Точный пересчёт по площади на основе измеренного вами метража образца.',
+      formulaNoteEstimated: 'Оценка по размеру петли, типу узора и толщине пряжи. Для идеала укажите точный метраж образца.',
+      createProjectTitle: 'Начать проект по этому расчёту',
+      createProjectNameLabel: 'Название проекта',
+      createProjectBtn: 'Создать и начать проект',
+      defaultProjectName: 'Проект по расчёту пряжи',
+      resetBtn: 'Сброс',
     },
     progress: {
       title: 'Прогресс и синхронизация',
@@ -593,9 +747,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         idea: 'Ідея / AI',
         media: 'Фото / PDF',
         youtube: 'YouTube / Текст',
+        estimator: 'Розрахунок пряжі',
       },
       librarySubtitle: 'Натисніть на схему, щоб відкрити покроковий урок або запустити голосовий лічильник.',
       openInTracker: 'У трекер',
+      startBtn: 'Почати',
+      continueTracking: 'Продовжити',
+      startOver: 'Почати спочатку',
       viewTutorial: 'Відкрити урок',
       rowsCount: 'рядів',
       sourceLabels: {
@@ -627,6 +785,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       textPasteLabel: 'Або вставте текст / опис схеми',
       textPastePlaceholder: '1 ряд: 6 ст б/н у Кільце (6)\n2 ряд: 6 пр (12)...',
       generateCta: 'Створити покроковий урок',
+      generateAndStartCta: 'Створити й почати',
+      readyToStartBanner: 'Схема готова — можна одразу починати в’язати з 1-го ряду.',
+      estimateFromPattern: 'Розрахувати пряжу',
       generating: 'Розбираю схему по рядах...',
       errorInputRequired: 'Заповніть опис, прикріпіть файл або вставте посилання/текст.',
       tutorialBack: 'Назад до схем',
@@ -637,6 +798,76 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       readStep: 'Озвучити',
       startTracking: 'Запустити голосовий лічильник',
       deletePattern: 'Видалити схему',
+    },
+    estimator: {
+      title: 'Калькулятор пряжі',
+      subtitle: 'Розрахуйте точний метраж, вагу та кількість мотків за вашим зразком щільності та розмірами виробу.',
+      presetsLabel: 'Швидкі шаблони',
+      presets: {
+        scarf: 'Шарф',
+        beanie: 'Шапка',
+        tote: 'Шопер',
+        babyBlanket: 'Дитячий плед',
+        throw: 'Плед',
+        cardigan: 'Кардиган',
+      },
+      unitCm: 'см',
+      unitIn: 'дюйми',
+      unitMeters: 'м',
+      unitYards: 'ярд',
+      unitGrams: 'г',
+      dimensionsTitle: 'Розміри виробу',
+      width: 'Ширина',
+      length: 'Довжина',
+      pieces: 'Деталей',
+      gaugeTitle: 'Зразок щільності',
+      swatchWidth: 'Ширина зразка',
+      swatchHeight: 'Висота зразка',
+      swatchStitches: 'Петель у зразку',
+      swatchRows: 'Рядів у зразку',
+      measuredSwatchLabel: 'Точний метраж на зразок (опц.)',
+      measuredSwatchHint: 'Якщо розпустите або зважите зразок і вкажете метраж, розрахунок стане точним.',
+      measuredSwatchPlaceholder: 'Напр., 14.5',
+      exactModeTag: 'За вашим зразком',
+      estimatedModeTag: 'За геометрією петлі',
+      yarnTitle: 'Візерунок, пряжа та моток',
+      stitchType: 'Основний візерунок',
+      stitchTypes: {
+        sc: 'СБН (щільний)',
+        hdc: 'ПСН (напівстовпчик)',
+        dc: 'ССН (з накидом)',
+        tr: 'СС2Н (високий)',
+        shell: 'Мушлі / ажур',
+      },
+      yarnWeight: 'Товщина пряжі',
+      yarnWeights: {
+        lace: 'Lace / ірис',
+        sport: 'Sport / тонка',
+        dk: 'DK / середня',
+        worsted: 'Worsted / Aran',
+        bulky: 'Bulky / товста',
+      },
+      metersPerBall: 'Метрів у мотку',
+      gramsPerBall: 'Грамів у мотку',
+      bufferPercent: 'Запас на хвостики та вузли',
+      totalRequired: 'Потрібно пряжі',
+      ballsNeeded: 'Мотків',
+      ballsUnit: 'шт',
+      estimatedWeight: 'Вага пряжі',
+      totalStitches: 'Усього петель',
+      totalRows: 'Усього рядів',
+      stitchesPerRow: 'Петель у ряду',
+      areaLabel: 'Площа',
+      per10cm: 'На 10×10 см',
+      baseMeterage: 'Основне полотно',
+      bufferMeterage: 'Запас',
+      formulaNoteExact: 'Точний перерахунок за площею на основі виміряного вами метражу зразка.',
+      formulaNoteEstimated: 'Оцінка за розміром петлі, типом візерунка й товщиною пряжі. Для точності вкажіть метраж зразка.',
+      createProjectTitle: 'Почати проєкт за цим розрахунком',
+      createProjectNameLabel: 'Назва проєкту',
+      createProjectBtn: 'Створити й почати проєкт',
+      defaultProjectName: 'Проєкт за розрахунком пряжі',
+      resetBtn: 'Скинути',
     },
     progress: {
       title: 'Прогрес і синхронізація',
@@ -811,9 +1042,13 @@ export const TRANSLATIONS: Record<Language, Translations> = {
         idea: 'Idea / AI',
         media: 'Photo / PDF',
         youtube: 'YouTube / Text',
+        estimator: 'Yarn Estimator',
       },
       librarySubtitle: 'Open any pattern for a cozy row-by-row tutorial or jump right into voice tracking.',
       openInTracker: 'Track',
+      startBtn: 'Start',
+      continueTracking: 'Continue',
+      startOver: 'Start Over',
       viewTutorial: 'Tutorial',
       rowsCount: 'rows',
       sourceLabels: {
@@ -845,6 +1080,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       textPasteLabel: 'Or paste raw pattern text',
       textPastePlaceholder: 'R1: 6 sc in magic ring (6)\nR2: inc around (12)...',
       generateCta: 'Build Step-by-Step Tutorial',
+      generateAndStartCta: 'Build & Start',
+      readyToStartBanner: 'Pattern ready — jump right into Row 1 with voice tracking.',
+      estimateFromPattern: 'Estimate Yarn',
       generating: 'Structuring rows & recovery tips...',
       errorInputRequired: 'Enter an idea, upload a file, or paste a link/pattern text.',
       tutorialBack: 'Back to studio',
@@ -855,6 +1093,76 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       readStep: 'Read',
       startTracking: 'Start Hands-Free Tracking',
       deletePattern: 'Delete pattern',
+    },
+    estimator: {
+      title: 'Yarn Estimator',
+      subtitle: 'Calculate required yarn meterage, weight, and skeins from your gauge swatch and project dimensions.',
+      presetsLabel: 'Quick presets',
+      presets: {
+        scarf: 'Scarf',
+        beanie: 'Beanie',
+        tote: 'Tote Bag',
+        babyBlanket: 'Baby Blanket',
+        throw: 'Throw',
+        cardigan: 'Cardigan',
+      },
+      unitCm: 'cm',
+      unitIn: 'in',
+      unitMeters: 'm',
+      unitYards: 'yd',
+      unitGrams: 'g',
+      dimensionsTitle: 'Project Dimensions',
+      width: 'Width',
+      length: 'Length',
+      pieces: 'Pieces',
+      gaugeTitle: 'Gauge Swatch',
+      swatchWidth: 'Swatch width',
+      swatchHeight: 'Swatch height',
+      swatchStitches: 'Stitches in swatch',
+      swatchRows: 'Rows in swatch',
+      measuredSwatchLabel: 'Exact swatch meterage (opt.)',
+      measuredSwatchHint: 'Measure or weigh your swatch yarn to scale consumption with exact precision.',
+      measuredSwatchPlaceholder: 'e.g., 14.5',
+      exactModeTag: 'Exact swatch ratio',
+      estimatedModeTag: 'Loop geometry estimate',
+      yarnTitle: 'Stitch, Yarn & Skein',
+      stitchType: 'Primary stitch',
+      stitchTypes: {
+        sc: 'Single Crochet (SC)',
+        hdc: 'Half Double (HDC)',
+        dc: 'Double Crochet (DC)',
+        tr: 'Treble (TR)',
+        shell: 'Shell / Lace',
+      },
+      yarnWeight: 'Yarn weight',
+      yarnWeights: {
+        lace: 'Lace / Thread',
+        sport: 'Sport / Fine',
+        dk: 'DK / Light',
+        worsted: 'Worsted / Aran',
+        bulky: 'Bulky / Chunky',
+      },
+      metersPerBall: 'Meters per skein',
+      gramsPerBall: 'Grams per skein',
+      bufferPercent: 'Safety buffer for tails & joins',
+      totalRequired: 'Total Yarn Needed',
+      ballsNeeded: 'Skeins',
+      ballsUnit: 'balls',
+      estimatedWeight: 'Est. Weight',
+      totalStitches: 'Total stitches',
+      totalRows: 'Total rows',
+      stitchesPerRow: 'Stitches / row',
+      areaLabel: 'Total area',
+      per10cm: 'Per 10×10 cm',
+      baseMeterage: 'Fabric base',
+      bufferMeterage: 'Safety buffer',
+      formulaNoteExact: 'Scaled directly from your measured swatch area and yarn length.',
+      formulaNoteEstimated: 'Estimated from stitch cell geometry, stitch type, and yarn weight. Enter measured swatch meters for exact scaling.',
+      createProjectTitle: 'Start a Project from This Estimate',
+      createProjectNameLabel: 'Project name',
+      createProjectBtn: 'Create & Start Project',
+      defaultProjectName: 'Estimated Yarn Project',
+      resetBtn: 'Reset',
     },
     progress: {
       title: 'Progress & Sync',

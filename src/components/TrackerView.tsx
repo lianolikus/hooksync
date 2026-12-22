@@ -44,6 +44,7 @@ interface TrackerViewProps {
   onJumpToRow: (row: number) => void;
   onUndo: () => void;
   onOpenRescue: () => void;
+  focusCounterKey?: number;
 }
 
 export const TrackerView: React.FC<TrackerViewProps> = ({
@@ -57,6 +58,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
   onJumpToRow,
   onUndo,
   onOpenRescue,
+  focusCounterKey = 0,
 }) => {
   const [heroError, setHeroError] = useState(false);
   const [micActive, setMicActive] = useState(false);
@@ -102,6 +104,14 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
   useEffect(() => {
     sensitivityRef.current = sensitivity;
   }, [sensitivity]);
+
+  useEffect(() => {
+    if (focusCounterKey > 0) {
+      window.requestAnimationFrame(() => {
+        liveSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }, [focusCounterKey]);
 
   const progress = useMemo(() => computeProjectProgress(activeProject), [activeProject]);
   const remaining = computeRemainingStitches(activeProject);
@@ -199,9 +209,9 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
     const w = canvas.width;
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = '#FFF0F6';
+    ctx.fillStyle = '#0B0A10';
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = '#F3C6DA';
+    ctx.strokeStyle = 'rgba(255, 46, 147, 0.35)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     for (let x = 0; x < w; x += 6) {
@@ -257,7 +267,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
             const w = canvas.width;
             const h = canvas.height;
             cctx.clearRect(0, 0, w, h);
-            cctx.fillStyle = '#FFF0F6';
+            cctx.fillStyle = '#0B0A10';
             cctx.fillRect(0, 0, w, h);
             const bars = 40;
             const step = Math.floor(freqData.length / bars);
@@ -265,7 +275,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
             for (let i = 0; i < bars; i++) {
               const mag = freqData[i * step] / 255;
               const bh = Math.max(4, mag * (h - 16));
-              cctx.fillStyle = mag > 0.45 ? '#E6006B' : '#FF7EB6';
+              cctx.fillStyle = mag > 0.45 ? '#00F5A0' : '#FF2E93';
               cctx.fillRect(i * barW + 2, (h - bh) / 2, Math.max(3, barW - 4), bh);
             }
           }
@@ -506,15 +516,15 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
   const ringOffset = ringCirc * (1 - progress.rowPercent / 100);
 
   return (
-    <div className="space-y-8">
-      {/* Bold Split Studio Hero */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-        <div className="lg:col-span-7 bg-[#E6006B] text-white rounded-3xl p-6 sm:p-8 flex flex-col justify-between gap-5">
+    <div className="space-y-6">
+      {/* Bold Obsidian Split Hero */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch border-b border-white/[0.08] pb-6">
+        <div className="lg:col-span-7 bg-gradient-to-br from-[#1E1022] via-[#19111E] to-[#16151E] border border-[#FF2E93]/35 text-white rounded-[10px] p-6 sm:p-8 flex flex-col justify-between gap-6">
           <div className="space-y-3">
-            <h1 className="font-display text-2xl sm:text-3xl lg:text-[38px] font-extrabold leading-[1.12] tracking-tight">
+            <h1 className="font-display text-2xl sm:text-3xl lg:text-[38px] font-extrabold leading-[1.08] tracking-[-0.04em] text-white">
               {t.hero.title}
             </h1>
-            <p className="text-sm sm:text-base text-[#FFE4F0] max-w-xl leading-relaxed">
+            <p className="text-sm sm:text-[15px] text-[#F5F3F7]/70 max-w-xl leading-relaxed">
               {t.hero.subtitle}
             </p>
           </div>
@@ -522,7 +532,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
             <button
               type="button"
               onClick={() => liveSectionRef.current?.scrollIntoView({ behavior: 'smooth' })}
-              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2.5 rounded-xl bg-white text-[#B80055] font-semibold text-sm hover:bg-[#FFF0F6] active:scale-[0.98] transition whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-[4px] bg-[#FF2E93] text-white font-mono text-xs font-bold uppercase tracking-[0.06em] hover:bg-[#E01F7D] active:scale-[0.98] transition whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Waves className="w-4 h-4 shrink-0" />
               <span>{t.hero.primaryCta}</span>
@@ -530,7 +540,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
             <button
               type="button"
               onClick={onOpenRescue}
-              className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2.5 rounded-xl bg-[#B80055] text-white font-semibold text-sm hover:bg-[#960045] active:scale-[0.98] transition whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-[4px] bg-[#FF2E93]/10 border border-[#FF2E93] text-white font-mono text-xs font-bold uppercase tracking-[0.06em] hover:bg-[#FF2E93]/25 active:scale-[0.98] transition whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span>{t.hero.secondaryCta}</span>
               <ChevronRight className="w-4 h-4 shrink-0" />
@@ -538,17 +548,17 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
           </div>
         </div>
 
-        <div className="lg:col-span-5 rounded-3xl overflow-hidden bg-[#FFE8F1] min-h-[210px] lg:max-h-[290px]">
+        <div className="lg:col-span-5 rounded-[10px] overflow-hidden border border-white/[0.08] bg-[#16151E] min-h-[210px] lg:max-h-[290px]">
           {!heroError ? (
             <img
               src={HERO_IMAGE}
               alt="HookSync pink yarn skeins and rose-gold crochet hook"
               referrerPolicy="no-referrer"
               onError={() => setHeroError(true)}
-              className="w-full h-full object-cover lg:h-full"
+              className="w-full h-full object-cover lg:h-full brightness-90 contrast-105"
             />
           ) : (
-            <div className="w-full h-full min-h-[210px] flex items-center justify-center bg-gradient-to-br from-[#FFE8F1] to-[#FF9BC8] text-[#B80055] font-display font-bold text-xl">
+            <div className="w-full h-full min-h-[210px] flex items-center justify-center bg-gradient-to-br from-[#1A1320] to-[#2B1228] text-[#FF2E93] font-display font-bold text-xl">
               HookSync
             </div>
           )}
@@ -556,13 +566,15 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
       </section>
 
       {/* Main Live Tracker Workspace */}
-      <section ref={liveSectionRef} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <section ref={liveSectionRef} className="scroll-mt-20 md:scroll-mt-24 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left: Counter & Step-by-Step Row */}
-        <div className="lg:col-span-7 bg-white border border-[#F3C6DA] rounded-3xl p-6 sm:p-8 space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#FBE3EE]">
+        <div className="lg:col-span-7 bg-[#16151E] border border-white/[0.08] rounded-[10px] p-6 sm:p-7 space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
             <div className="min-w-0">
-              <p className="text-xs font-medium text-[#644052]">{t.tracker.activeProject}</p>
-              <h2 className="font-display text-xl font-bold text-[#1F0F17] truncate">
+              <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#F5F3F7]/60">
+                {t.tracker.activeProject}
+              </p>
+              <h2 className="font-display text-xl font-bold text-white truncate mt-0.5">
                 {activeProject.title}
               </h2>
             </div>
@@ -571,16 +583,16 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
               <select
                 value={activeProject.id}
                 onChange={(e) => onSelectProject(e.target.value)}
-                className="appearance-none min-h-[44px] max-w-[260px] rounded-xl border border-[#F3C6DA] bg-[#FFF7FA] pl-3.5 pr-9 py-2 text-sm font-medium text-[#1F0F17] focus:border-[#E6006B]"
+                className="appearance-none min-h-[40px] max-w-[260px] rounded-[6px] border border-white/[0.08] bg-[#1F1D2B] pl-3.5 pr-9 py-2 text-sm font-medium text-white focus:border-[#FF2E93] outline-none cursor-pointer"
               >
                 {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
+                  <option key={p.id} value={p.id} className="bg-[#1F1D2B] text-white">
                     {p.title}
                   </option>
                 ))}
               </select>
               <svg
-                className="pointer-events-none w-4 h-4 text-[#644052] absolute right-3"
+                className="pointer-events-none w-3.5 h-3.5 text-[#F5F3F7]/65 absolute right-3"
                 viewBox="0 0 20 20"
                 fill="currentColor"
                 aria-hidden="true"
@@ -609,30 +621,30 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                   cy="88"
                   r={ringRadius}
                   fill="none"
-                  stroke="#FFE8F1"
-                  strokeWidth="14"
+                  stroke="rgba(255,255,255,0.08)"
+                  strokeWidth="12"
                 />
                 <circle
                   cx="88"
                   cy="88"
                   r={ringRadius}
                   fill="none"
-                  stroke="#E6006B"
-                  strokeWidth="14"
+                  stroke="#FF2E93"
+                  strokeWidth="12"
                   strokeLinecap="round"
                   strokeDasharray={ringCirc}
                   strokeDashoffset={ringOffset}
-                  className="transition-[stroke-dashoffset] duration-200"
+                  className="transition-[stroke-dashoffset] duration-200 drop-shadow-[0_0_10px_rgba(255,46,147,0.55)]"
                 />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
                 <span
                   data-testid="stitch-count"
-                  className="font-mono text-4xl font-semibold text-[#1F0F17] tabular-nums"
+                  className="font-mono text-4xl font-bold text-white tabular-nums [text-shadow:0_0_16px_rgba(255,46,147,0.35)]"
                 >
                   {activeProject.currentStitch}
                 </span>
-                <span className="text-xs text-[#644052] tabular-nums">
+                <span className="font-mono text-[11px] text-[#F5F3F7]/65 tabular-nums mt-0.5">
                   {t.tracker.of} {rowTarget} {t.tracker.stitches}
                 </span>
               </div>
@@ -642,24 +654,24 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <div
                   data-testid="row-indicator"
-                  className="font-display text-2xl font-bold text-[#1F0F17] tabular-nums"
+                  className="font-display text-2xl font-bold text-white tabular-nums"
                 >
                   {t.tracker.row} {activeProject.currentRow}{' '}
-                  <span className="text-base font-normal text-[#644052]">
+                  <span className="text-base font-normal text-[#F5F3F7]/60">
                     {t.tracker.of} {activeProject.rows.length}
                   </span>
                 </div>
-                <span className="text-sm font-semibold text-[#E6006B] tabular-nums">
+                <span className="font-mono text-xs font-bold uppercase tracking-[0.06em] text-[#FF2E93] tabular-nums">
                   {remaining} {t.tracker.left}
                 </span>
               </div>
 
-              <div className="text-xs text-[#644052] flex flex-wrap items-center gap-2 tabular-nums">
+              <div className="font-mono text-[11px] text-[#F5F3F7]/65 flex flex-wrap items-center gap-2 tabular-nums">
                 <span>{t.common.hook}: {activeProject.hookSize}</span>
                 <span aria-hidden="true">·</span>
                 <span>{activeProject.yarnWeight}</span>
                 <span aria-hidden="true">·</span>
-                <span>{progress.percent}%</span>
+                <span className="text-[#00F5A0]">{progress.percent}%</span>
               </div>
 
               {/* Primary Tactile Buttons */}
@@ -667,16 +679,16 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                 <button
                   type="button"
                   onClick={() => recordStitchEvent(1)}
-                  className="col-span-2 min-h-[52px] rounded-2xl bg-[#E6006B] text-white font-semibold text-base flex items-center justify-center gap-2 hover:bg-[#B80055] active:scale-[0.98] transition"
+                  className="col-span-2 min-h-[50px] rounded-[6px] bg-[#FF2E93] text-white font-mono text-xs font-bold uppercase tracking-[0.06em] flex items-center justify-center gap-2 hover:bg-[#E01F7D] active:scale-[0.98] transition shadow-[0_0_20px_rgba(255,46,147,0.22)] cursor-pointer"
                 >
-                  <Plus className="w-5 h-5" />
+                  <Plus className="w-4 h-4" />
                   <span>{t.tracker.plusStitch}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onDecrementStitch(1)}
                   aria-label={t.tracker.minusStitch}
-                  className="min-h-[52px] rounded-2xl bg-[#FFE8F1] text-[#1F0F17] font-semibold text-sm flex items-center justify-center gap-1 hover:bg-[#FFD6E6] active:scale-[0.98] transition"
+                  className="min-h-[50px] rounded-[6px] bg-[#1F1D2B] border border-white/[0.08] text-white font-mono text-xs font-bold flex items-center justify-center gap-1 hover:border-white/25 active:scale-[0.98] transition cursor-pointer"
                 >
                   <Minus className="w-4 h-4" />
                   <span>{t.tracker.minusStitch}</span>
@@ -685,7 +697,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                   type="button"
                   onClick={onUndo}
                   aria-label={t.tracker.undo}
-                  className="min-h-[52px] rounded-2xl bg-[#FFE8F1] text-[#1F0F17] font-semibold text-sm flex items-center justify-center gap-1 hover:bg-[#FFD6E6] active:scale-[0.98] transition"
+                  className="min-h-[50px] rounded-[6px] bg-[#1F1D2B] border border-white/[0.08] text-[#F5F3F7]/80 font-mono text-xs font-bold flex items-center justify-center gap-1 hover:border-[#FF2E93]/50 hover:text-[#FF2E93] active:scale-[0.98] transition cursor-pointer"
                 >
                   <RotateCcw className="w-4 h-4" />
                 </button>
@@ -696,26 +708,26 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                   type="button"
                   onClick={() => onJumpToRow(activeProject.currentRow - 1)}
                   disabled={activeProject.currentRow <= 1}
-                  className="inline-flex items-center gap-1 min-h-[44px] px-4 rounded-xl border border-[#F3C6DA] text-sm font-medium text-[#1F0F17] disabled:opacity-40 hover:bg-[#FFF0F6] transition whitespace-nowrap"
+                  className="inline-flex items-center gap-1 min-h-[40px] px-3.5 rounded-[4px] border border-white/[0.08] bg-[#111018] font-mono text-[11px] font-bold uppercase tracking-[0.04em] text-[#F5F3F7]/85 disabled:opacity-35 hover:border-white/25 transition whitespace-nowrap cursor-pointer"
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  <ChevronLeft className="w-3.5 h-3.5" />
                   <span>{t.tracker.prevRow}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onJumpToRow(activeProject.currentRow + 1)}
                   disabled={activeProject.currentRow >= activeProject.rows.length}
-                  className="inline-flex items-center gap-1 min-h-[44px] px-4 rounded-xl border border-[#F3C6DA] text-sm font-medium text-[#1F0F17] disabled:opacity-40 hover:bg-[#FFF0F6] transition whitespace-nowrap"
+                  className="inline-flex items-center gap-1 min-h-[40px] px-3.5 rounded-[4px] border border-white/[0.08] bg-[#111018] font-mono text-[11px] font-bold uppercase tracking-[0.04em] text-[#F5F3F7]/85 disabled:opacity-35 hover:border-white/25 transition whitespace-nowrap cursor-pointer"
                 >
                   <span>{t.tracker.nextRow}</span>
-                  <ChevronRight className="w-4 h-4" />
+                  <ChevronRight className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={handleSimulateHookClick}
-                  className="inline-flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl bg-[#FFF0F6] text-[#B80055] text-sm font-semibold hover:bg-[#FFE0EE] transition whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-[4px] bg-[#FF2E93]/10 border border-[#FF2E93] text-white font-mono text-[11px] font-bold uppercase tracking-[0.04em] hover:bg-[#FF2E93]/25 transition whitespace-nowrap cursor-pointer"
                 >
-                  <Waves className="w-4 h-4" />
+                  <Waves className="w-3.5 h-3.5 text-[#FF2E93]" />
                   <span>{t.tracker.simulateClick}</span>
                 </button>
               </div>
@@ -724,9 +736,9 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
 
           {/* Current Row Instruction + Rescue Tip */}
           {currentRowObj && (
-            <div className="rounded-2xl bg-[#FFF7FA] border border-[#F3C6DA] p-5 space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-[#1F0F17]">
+            <div className="rounded-[8px] bg-[#111018] border border-white/[0.08] p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-display text-sm font-bold text-white">
                   {t.tracker.currentStepTitle} · {t.tracker.row} {currentRowObj.rowNumber}
                 </h3>
                 <button
@@ -734,17 +746,17 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                   onClick={() =>
                     speak(t.tracker.spokenRowStart(currentRowObj.rowNumber, currentRowObj.instruction))
                   }
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-xl bg-white border border-[#F3C6DA] text-xs font-semibold text-[#B80055] hover:bg-[#FFE8F1] transition whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-[4px] bg-[#1F1D2B] border border-white/[0.08] font-mono text-[11px] font-bold uppercase tracking-[0.04em] text-[#F5F3F7] hover:border-[#FF2E93] hover:text-[#FF2E93] transition whitespace-nowrap cursor-pointer"
                 >
-                  <Volume2 className="w-4 h-4" />
+                  <Volume2 className="w-3.5 h-3.5" />
                   <span>{t.tracker.voiceReadRow}</span>
                 </button>
               </div>
-              <p className="text-[15px] text-[#1F0F17] leading-relaxed">
+              <p className="text-[15px] text-[#F5F3F7] leading-relaxed">
                 {currentRowObj.instruction}
               </p>
-              <div className="pt-2 border-t border-[#F3C6DA] text-sm text-[#644052] leading-relaxed">
-                <span className="font-semibold text-[#B80055]">
+              <div className="pt-2.5 border-t border-white/[0.08] text-sm text-[#F5F3F7]/70 leading-relaxed">
+                <span className="font-mono text-xs font-bold uppercase tracking-[0.05em] text-[#FF2E93]">
                   {t.tracker.recoveryTipLabel}:{' '}
                 </span>
                 {currentRowObj.recoveryTip}
@@ -754,24 +766,24 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
         </div>
 
         {/* Right: Acoustic Hook Signature & Voice Coach */}
-        <div className="lg:col-span-5 space-y-6">
+        <div className="lg:col-span-5 space-y-5">
           {/* Acoustic Sound Engine */}
-          <div className="bg-white border border-[#F3C6DA] rounded-3xl p-6 space-y-4">
+          <div className="bg-[#16151E] border border-white/[0.08] rounded-[10px] p-6 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">
-                <h2 className="font-display text-lg font-bold text-[#1F0F17]">
+                <h2 className="font-display text-lg font-bold text-white">
                   {t.tracker.audioTitle}
                 </h2>
-                <p className="text-xs text-[#644052] leading-relaxed">
+                <p className="text-xs text-[#F5F3F7]/65 leading-relaxed">
                   {t.tracker.audioSubtitle}
                 </p>
               </div>
-              <span className="text-xs font-semibold text-[#644052] whitespace-nowrap shrink-0 tabular-nums">
+              <span className="font-mono text-xs font-bold text-[#00F5A0] whitespace-nowrap shrink-0 tabular-nums">
                 {spm} {t.tracker.spmUnit}
               </span>
             </div>
 
-            <div className="rounded-2xl overflow-hidden border border-[#F3C6DA]">
+            <div className="rounded-[6px] overflow-hidden border border-white/[0.08] bg-[#0B0A10]">
               <canvas
                 ref={canvasRef}
                 data-testid="acoustic-canvas"
@@ -781,7 +793,7 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
               />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#644052]">
+            <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-[#F5F3F7]/65">
               <span>
                 {profile.calibrated ? t.tracker.calibrated : t.tracker.notCalibrated}
                 {calibrating ? ` · ${t.tracker.calibrateProgress} ${calibrationLeft}` : ''}
@@ -795,10 +807,10 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
               <button
                 type="button"
                 onClick={micActive ? stopMicrophone : startMicrophone}
-                className={`min-h-[44px] px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition whitespace-nowrap ${
+                className={`min-h-[42px] px-4 rounded-[4px] font-mono text-xs font-bold uppercase tracking-[0.05em] flex items-center justify-center gap-2 transition whitespace-nowrap cursor-pointer ${
                   micActive
-                    ? 'bg-[#1F0F17] text-white hover:bg-[#3A1E2C]'
-                    : 'bg-[#E6006B] text-white hover:bg-[#B80055]'
+                    ? 'bg-white text-[#0F0E13] hover:bg-[#F5F3F7]/90'
+                    : 'bg-[#FF2E93] text-white hover:bg-[#E01F7D]'
                 }`}
               >
                 {micActive ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
@@ -807,16 +819,16 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
               <button
                 type="button"
                 onClick={handleStartCalibration}
-                className="min-h-[44px] px-4 rounded-xl bg-[#FFE8F1] text-[#B80055] text-sm font-semibold hover:bg-[#FFD6E6] transition whitespace-nowrap"
+                className="min-h-[42px] px-4 rounded-[4px] bg-[#FF2E93]/10 border border-[#FF2E93] text-white font-mono text-xs font-bold uppercase tracking-[0.05em] hover:bg-[#FF2E93]/25 transition whitespace-nowrap cursor-pointer"
               >
                 {t.tracker.calibrateStart}
               </button>
             </div>
 
             <label className="block space-y-1.5">
-              <div className="flex justify-between text-xs font-medium text-[#644052]">
+              <div className="flex justify-between font-mono text-[11px] uppercase tracking-[0.06em] text-[#F5F3F7]/65">
                 <span>{t.tracker.sensitivity}</span>
-                <span className="tabular-nums">{sensitivity}%</span>
+                <span className="tabular-nums text-white">{sensitivity}%</span>
               </div>
               <input
                 type="range"
@@ -824,29 +836,32 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                 max={95}
                 value={sensitivity}
                 onChange={(e) => setSensitivity(Number(e.target.value))}
-                className="w-full accent-[#E6006B]"
+                className="w-full accent-[#FF2E93] cursor-pointer"
               />
             </label>
 
             {micError && (
-              <p role="alert" className="text-xs text-[#C62828] bg-[#FFEBEE] rounded-xl p-3">
+              <p
+                role="alert"
+                className="text-xs text-[#FF85A1] bg-[#FF2E93]/10 border border-[#FF2E93]/30 rounded-[4px] p-3"
+              >
                 {micError}
               </p>
             )}
           </div>
 
           {/* Voice Command Coach */}
-          <div className="bg-white border border-[#F3C6DA] rounded-3xl p-6 space-y-4">
+          <div className="bg-[#16151E] border border-white/[0.08] rounded-[10px] p-6 space-y-4">
             <div className="flex items-start justify-between gap-2">
               <div className="space-y-1">
-                <h2 className="font-display text-lg font-bold text-[#1F0F17]">
+                <h2 className="font-display text-lg font-bold text-white">
                   {t.tracker.voiceTitle}
                 </h2>
-                <p className="text-xs text-[#644052] leading-relaxed">
+                <p className="text-xs text-[#F5F3F7]/65 leading-relaxed">
                   {t.tracker.voiceSubtitle}
                 </p>
               </div>
-              <span className="text-xs font-mono text-[#B80055] font-semibold tabular-nums whitespace-nowrap shrink-0">
+              <span className="font-mono text-xs font-bold text-[#00F5A0] tabular-nums whitespace-nowrap shrink-0">
                 {adaptiveRate.toFixed(2)}×
               </span>
             </div>
@@ -854,10 +869,10 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
             <button
               type="button"
               onClick={toggleVoiceListen}
-              className={`w-full min-h-[46px] rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition ${
+              className={`w-full min-h-[44px] rounded-[4px] font-mono text-xs font-bold uppercase tracking-[0.05em] flex items-center justify-center gap-2 transition cursor-pointer ${
                 voiceListening
-                  ? 'bg-[#1F0F17] text-white'
-                  : 'bg-[#FFE8F1] text-[#B80055] hover:bg-[#FFD6E6]'
+                  ? 'bg-white text-[#0F0E13]'
+                  : 'bg-[#FF2E93]/15 border border-[#FF2E93] text-white hover:bg-[#FF2E93]/25'
               }`}
             >
               {voiceListening ? <MicOff className="w-4 h-4" /> : <Play className="w-4 h-4" />}
@@ -882,27 +897,29 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
                 value={commandInput}
                 onChange={(e) => setCommandInput(e.target.value)}
                 placeholder={t.tracker.voicePlaceholder}
-                className="flex-1 min-w-0 min-h-[44px] rounded-xl border border-[#F3C6DA] bg-[#FFF7FA] px-3.5 text-sm text-[#1F0F17] placeholder:text-[#9A6F83]"
+                className="flex-1 min-w-0 min-h-[40px] rounded-[4px] border border-white/[0.08] bg-[#1A1824] px-3 text-sm text-white placeholder:text-[#F5F3F7]/35 focus:border-[#FF2E93] outline-none"
               />
               <button
                 type="submit"
                 disabled={voiceBusy || !commandInput.trim()}
                 aria-label={t.tracker.voiceSend}
-                className="min-h-[44px] min-w-[44px] px-4 rounded-xl bg-[#E6006B] text-white font-semibold text-sm flex items-center justify-center hover:bg-[#B80055] disabled:opacity-40 transition shrink-0"
+                className="min-h-[40px] min-w-[40px] px-3.5 rounded-[4px] bg-[#FF2E93] text-white font-mono text-xs font-bold flex items-center justify-center hover:bg-[#E01F7D] disabled:opacity-40 transition shrink-0 cursor-pointer"
               >
                 <Send className="w-4 h-4" />
               </button>
             </form>
 
-            <div className="space-y-1.5">
-              <p className="text-xs font-medium text-[#644052]">{t.tracker.quickCommandsLabel}</p>
+            <div className="space-y-2">
+              <p className="font-mono text-[11px] uppercase tracking-[0.08em] text-[#F5F3F7]/60">
+                {t.tracker.quickCommandsLabel}
+              </p>
               <div className="flex flex-wrap gap-1.5">
                 {t.tracker.quickCommands.map((cmd) => (
                   <button
                     key={cmd}
                     type="button"
                     onClick={() => runVoiceCommand(cmd)}
-                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FFF0F6] text-xs font-medium text-[#644052] hover:bg-[#FFE0EE] hover:text-[#B80055] transition text-left"
+                    className="min-h-[34px] px-2.5 py-1 rounded-[4px] bg-[#1F1D2B] border border-white/[0.08] text-xs text-[#F5F3F7]/80 hover:border-[#FF2E93] hover:text-white transition text-left cursor-pointer"
                   >
                     {cmd}
                   </button>
@@ -911,13 +928,13 @@ export const TrackerView: React.FC<TrackerViewProps> = ({
             </div>
 
             {(lastHeard || voiceReply || voiceBusy) && (
-              <div className="rounded-2xl bg-[#FFF7FA] border border-[#F3C6DA] p-4 space-y-1.5 text-sm">
+              <div className="rounded-[6px] bg-[#111018] border border-white/[0.08] p-4 space-y-1.5 text-sm">
                 {lastHeard && (
-                  <p className="text-xs text-[#644052]">
+                  <p className="font-mono text-[11px] text-[#F5F3F7]/60">
                     {t.tracker.voiceLastHeard}: «{lastHeard}»
                   </p>
                 )}
-                <p className="text-[#1F0F17] font-medium leading-relaxed" data-testid="voice-reply">
+                <p className="text-white font-medium leading-relaxed" data-testid="voice-reply">
                   {voiceBusy ? t.tracker.voiceThinking : voiceReply}
                 </p>
               </div>

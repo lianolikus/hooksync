@@ -76,6 +76,7 @@ export default function App() {
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const saveTimerRef = useRef<number | null>(null);
+  const [focusCounterKey, setFocusCounterKey] = useState(0);
 
   const isOnline = useOnlineStatus();
   const t = TRANSLATIONS[lang];
@@ -353,22 +354,26 @@ export default function App() {
   const handleCreateBlankProject = (
     title: string,
     rowsCount: number,
-    stitchesPerRow: number
+    stitchesPerRow: number,
+    hookSize = '4.0 mm',
+    yarnWeight = 'Cotton DK'
   ) => {
     const now = new Date().toISOString();
-    const rows = Array.from({ length: Math.min(80, rowsCount) }, (_, idx) => ({
+    const safeRows = Math.max(1, Math.min(400, Math.round(rowsCount)));
+    const safeStitches = Math.max(1, Math.min(500, Math.round(stitchesPerRow)));
+    const rows = Array.from({ length: safeRows }, (_, idx) => ({
       rowNumber: idx + 1,
-      stitches: stitchesPerRow,
-      instruction: `${t.tracker.row} ${idx + 1}: ${stitchesPerRow} ${t.tracker.stitches}`,
+      stitches: safeStitches,
+      instruction: `${t.tracker.row} ${idx + 1}: ${safeStitches} ${t.tracker.stitches}`,
       recoveryTip: t.rescue.subtitle,
     }));
     const project: CrochetProject = {
       id: `custom-${Date.now()}`,
       title,
-      subtitle: `${rows.length} ${t.patterns.rowsCount} · ${stitchesPerRow} ${t.tracker.stitches}`,
+      subtitle: `${rows.length} ${t.patterns.rowsCount} · ${safeStitches} ${t.tracker.stitches}`,
       skillLevel: 'beginner',
-      hookSize: '4.0 mm',
-      yarnWeight: 'Cotton DK',
+      hookSize,
+      yarnWeight,
       sourceType: 'custom',
       materials: [],
       glossary: [],
@@ -382,8 +387,34 @@ export default function App() {
       updatedAt: now,
     };
     handleAddProject(project);
+    setFocusCounterKey(Date.now());
     setView('tracker');
   };
+
+  const handleStartProject = useCallback(
+    (id: string, resetProgress = false) => {
+      if (resetProgress) {
+        setProjects((prev) =>
+          prev.map((p) => {
+            if (p.id !== id) return p;
+            const next: CrochetProject = {
+              ...p,
+              currentRow: 1,
+              currentStitch: 0,
+              completedRows: [],
+              updatedAt: new Date().toISOString(),
+            };
+            scheduleCloudProjectSave(next);
+            return next;
+          })
+        );
+      }
+      setActiveProjectId(id);
+      setFocusCounterKey(Date.now());
+      setView('tracker');
+    },
+    [scheduleCloudProjectSave]
+  );
 
   const handleSignIn = async () => {
     setSyncError(null);
@@ -406,23 +437,28 @@ export default function App() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#FFF7FA] text-[#1F0F17] flex flex-col">
-      {/* Strict 3-zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 h-[56px] bg-white/95 backdrop-blur-md border-b border-[#F3C6DA]">
-        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-line wordmark */}
+    <div className="min-h-screen bg-[#0F0E13] text-[#F5F3F7] flex flex-col">
+      {/* Header matching Variation 1 */}
+      <header className="sticky top-0 z-30 h-[56px] md:h-[70px] bg-[#0F0E13]/92 backdrop-blur-md border-b border-white/[0.08]">
+        <div className="max-w-[1600px] mx-auto h-full px-3 sm:px-6 lg:px-10 flex items-center justify-between gap-3 sm:gap-6">
+          {/* Zone 1: Brand Badge + Wordmark */}
           <button
             type="button"
             onClick={() => setView('tracker')}
-            className="font-display text-lg font-extrabold tracking-tight text-[#E6006B] whitespace-nowrap shrink-0"
+            className="flex items-center gap-2 sm:gap-3 whitespace-nowrap shrink-0 group cursor-pointer"
           >
-            HookSync
+            <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-[4px] bg-[#FF2E93] text-white grid place-items-center font-mono font-bold text-xs sm:text-sm shrink-0">
+              H
+            </span>
+            <span className="font-display text-base sm:text-xl font-extrabold tracking-[-0.03em] text-white">
+              HookSync
+            </span>
           </button>
 
-          {/* Zone 2: 4 single-line text nav links */}
+          {/* Zone 2: Desktop uppercase mono nav */}
           <nav
             aria-label="Primary"
-            className="hidden md:flex items-center gap-7 text-sm font-semibold text-[#644052]"
+            className="hidden md:flex items-center gap-8"
           >
             {navItems.map((item) => {
               const active = view === item.key;
@@ -431,20 +467,26 @@ export default function App() {
                   key={item.key}
                   type="button"
                   onClick={() => setView(item.key)}
-                  className={`py-1 whitespace-nowrap shrink-0 transition-colors border-b-2 ${
+                  className={`relative py-2 font-mono text-xs uppercase tracking-[0.1em] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                     active
-                      ? 'text-[#E6006B] border-[#E6006B]'
-                      : 'border-transparent hover:text-[#1F0F17]'
+                      ? 'text-[#FF2E93] font-bold'
+                      : 'text-[#F5F3F7]/65 hover:text-white'
                   }`}
                 >
                   {item.label}
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute left-0 right-0 -bottom-[1px] h-[2px] bg-[#FF2E93] shadow-[0_0_12px_#FF2E93]"
+                    />
+                  )}
                 </button>
               );
             })}
           </nav>
 
-          {/* Zone 3: Single primary language selector */}
-          <div className="flex items-center shrink-0">
+          {/* Zone 3: Language selector */}
+          <div className="flex items-center shrink-0 min-w-0">
             <label className="relative shrink-0 inline-flex items-center">
               <span className="sr-only">{t.common.language}</span>
               <select
@@ -452,16 +494,16 @@ export default function App() {
                 aria-label={t.common.language}
                 value={lang}
                 onChange={(e) => handleLanguageChange(e.target.value as Language)}
-                className="appearance-none min-h-[38px] pl-3.5 pr-8 rounded-xl bg-[#FFE8F1] text-[#B80055] text-xs font-bold tracking-wide cursor-pointer hover:bg-[#FFD6E6] transition"
+                className="appearance-none min-h-[36px] max-w-[148px] sm:max-w-none pl-2.5 pr-7 sm:pl-3.5 sm:pr-8 rounded-[6px] bg-[#1F1D2B] border border-white/[0.08] text-[#F5F3F7] font-mono text-[11px] sm:text-xs font-bold tracking-wide cursor-pointer hover:border-white/20 transition outline-none truncate"
               >
                 {(['ru', 'uk', 'en'] as Language[]).map((code) => (
-                  <option key={code} value={code}>
+                  <option key={code} value={code} className="bg-[#1F1D2B] text-[#F5F3F7]">
                     {LANGUAGE_CODES[code]} · {LANGUAGE_LABELS[code]}
                   </option>
                 ))}
               </select>
               <svg
-                className="pointer-events-none w-3.5 h-3.5 text-[#B80055] absolute right-2.5"
+                className="pointer-events-none w-3 h-3 text-[#F5F3F7]/65 absolute right-2 sm:right-2.5"
                 viewBox="0 0 20 20"
                 fill="currentColor"
                 aria-hidden="true"
@@ -478,7 +520,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-12">
+      <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-10 pt-6 sm:pt-8 pb-24 md:pb-12">
         {view === 'tracker' && activeProject && (
           <TrackerView
             t={t}
@@ -491,6 +533,7 @@ export default function App() {
             onJumpToRow={handleJumpToRow}
             onUndo={handleUndo}
             onOpenRescue={() => setView('rescue')}
+            focusCounterKey={focusCounterKey}
           />
         )}
 
@@ -512,10 +555,8 @@ export default function App() {
             projects={projects}
             onAddProject={handleAddProject}
             onDeleteProject={handleDeleteProject}
-            onOpenInTracker={(id) => {
-              setActiveProjectId(id);
-              setView('tracker');
-            }}
+            onStartProject={handleStartProject}
+            onCreateFromEstimate={handleCreateBlankProject}
             onToggleRowDone={handleToggleRowDone}
           />
         )}
@@ -544,17 +585,17 @@ export default function App() {
       {!isOnline && (
         <div
           role="status"
-          className="fixed bottom-20 md:bottom-4 left-4 z-50 inline-flex items-center gap-2 rounded-xl bg-[#1F0F17] text-white px-4 py-2 text-xs font-medium shadow-lg"
+          className="fixed bottom-20 md:bottom-4 left-4 z-50 inline-flex items-center gap-2 rounded-[6px] bg-[#1F1D2B] border border-white/[0.12] text-[#F5F3F7] px-4 py-2 font-mono text-xs shadow-lg"
         >
-          <WifiOff className="w-4 h-4 text-[#FFD166]" />
+          <WifiOff className="w-4 h-4 text-[#00F5A0]" />
           <span>{t.progress.offlineBanner}</span>
         </div>
       )}
 
-      {/* Mobile Thumb-Zone Bottom Tab Bar (56px header + 64px nav = 120px <= 14.2% of 844px!) */}
+      {/* Mobile Thumb-Zone Bottom Tab Bar (56px header + 64px nav = 120px <= 14.2% of 844px) */}
       <nav
         aria-label="Mobile"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-[64px] bg-white/95 backdrop-blur-md border-t border-[#F3C6DA] grid grid-cols-4 items-center pb-safe"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-[64px] bg-[#0F0E13]/95 backdrop-blur-md border-t border-white/[0.08] grid grid-cols-4 items-center pb-safe"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -565,11 +606,11 @@ export default function App() {
               type="button"
               onClick={() => setView(item.key)}
               className={`min-h-[48px] flex flex-col items-center justify-center gap-0.5 transition-colors ${
-                active ? 'text-[#E6006B]' : 'text-[#644052]'
+                active ? 'text-[#FF2E93]' : 'text-[#F5F3F7]/60'
               }`}
             >
               <Icon className="w-5 h-5" />
-              <span className="text-[11px] font-semibold leading-none truncate max-w-[78px]">
+              <span className="font-mono text-[10px] uppercase tracking-[0.04em] font-bold leading-none truncate max-w-[78px]">
                 {item.label}
               </span>
             </button>

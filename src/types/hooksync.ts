@@ -112,3 +112,44 @@ export interface HistoryEntry {
   stitch: number;
   totalStitchesLogged: number;
 }
+
+export type DimensionUnit = 'cm' | 'in';
+
+export type StitchTypeKey = 'sc' | 'hdc' | 'dc' | 'tr' | 'shell';
+
+export type YarnWeightKey = 'lace' | 'sport' | 'dk' | 'worsted' | 'bulky';
+
+export interface YarnEstimateInput {
+  unit: DimensionUnit;
+  width: number;
+  length: number;
+  pieces: number;
+  swatchWidth: number;
+  swatchHeight: number;
+  swatchStitches: number;
+  swatchRows: number;
+  stitchType: StitchTypeKey;
+  yarnWeight: YarnWeightKey;
+  metersPerBall: number;
+  gramsPerBall: number;
+  bufferPercent: number;
+  measuredSwatchMeters?: number;
+}
+
+export interface YarnEstimateResult {
+  areaCm2: number;
+  widthCm: number;
+  lengthCm: number;
+  stitchesPerRow: number;
+  totalRows: number;
+  totalStitches: number;
+  baseMeters: number;
+  bufferMeters: number;
+  totalMeters: number;
+  totalYards: number;
+  estimatedGrams: number;
+  ballsNeeded: number;
+  metersPerSwatch10cm: number;
+  usedMeasuredSwatch: boolean;
+}
+
