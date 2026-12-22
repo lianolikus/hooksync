@@ -1,0 +1,6 @@
+{
+  "name": "HookSync",
+  "description": "AI crochet rescue assistant, hands-free sound-activated stitch counter, voice coach, and pattern tutorial studio in Russian, Ukrainian, and English.",
+  "requestFramePermissions": ["camera", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

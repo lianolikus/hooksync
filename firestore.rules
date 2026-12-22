@@ -1,0 +1,228 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && (!('displayName' in data) || isValidString(data.displayName, 0, 120))
+        && data.preferredLanguage in ['ru', 'uk', 'en']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data, userId, projectId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'id',
+          'title',
+          'currentRow',
+          'currentStitch',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'id',
+          'title',
+          'subtitle',
+          'skillLevel',
+          'hookSize',
+          'yarnWeight',
+          'sourceType',
+          'sourceUrl',
+          'imageUrl',
+          'materials',
+          'glossary',
+          'rows',
+          'currentRow',
+          'currentStitch',
+          'completedRows',
+          'totalStitchesLogged',
+          'rescuesCount',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.id == projectId
+        && isValidId(data.id)
+        && isValidString(data.title, 1, 160)
+        && (!('subtitle' in data) || isValidString(data.subtitle, 0, 400))
+        && (!('skillLevel' in data) || data.skillLevel in ['beginner', 'intermediate', 'advanced'])
+        && (!('hookSize' in data) || isValidString(data.hookSize, 0, 40))
+        && (!('yarnWeight' in data) || isValidString(data.yarnWeight, 0, 100))
+        && (!('sourceType' in data) || data.sourceType in ['starter', 'ai-idea', 'photo', 'pdf', 'youtube', 'text', 'custom'])
+        && (!('sourceUrl' in data) || isValidString(data.sourceUrl, 0, 500))
+        && (!('imageUrl' in data) || isValidString(data.imageUrl, 0, 500))
+        && (!('materials' in data) || (data.materials is list && data.materials.size() <= 20))
+        && (!('glossary' in data) || (data.glossary is list && data.glossary.size() <= 20))
+        && (!('rows' in data) || (data.rows is list && data.rows.size() <= 80))
+        && data.currentRow is int && data.currentRow >= 1 && data.currentRow <= 500
+        && data.currentStitch is int && data.currentStitch >= 0 && data.currentStitch <= 2000
+        && (!('completedRows' in data) || (data.completedRows is list && data.completedRows.size() <= 80))
+        && (!('totalStitchesLogged' in data) || (data.totalStitchesLogged is int && data.totalStitchesLogged >= 0 && data.totalStitchesLogged <= 1000000))
+        && (!('rescuesCount' in data) || (data.rescuesCount is int && data.rescuesCount >= 0 && data.rescuesCount <= 10000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRescue(data, userId, rescueId) {
+      return data.keys().hasAll(['ownerId', 'id', 'summary', 'language', 'createdAt'])
+        && data.keys().hasOnly([
+          'ownerId',
+          'id',
+          'projectId',
+          'projectTitle',
+          'summary',
+          'confidenceLabel',
+          'errors',
+          'unravelPlan',
+          'creativeTwists',
+          'preventionTip',
+          'language',
+          'createdAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.id == rescueId
+        && isValidId(data.id)
+        && (!('projectId' in data) || isValidId(data.projectId))
+        && (!('projectTitle' in data) || isValidString(data.projectTitle, 0, 160))
+        && isValidString(data.summary, 1, 1000)
+        && (!('confidenceLabel' in data) || isValidString(data.confidenceLabel, 0, 200))
+        && (!('errors' in data) || (data.errors is list && data.errors.size() <= 10))
+        && (!('unravelPlan' in data) || data.unravelPlan is map)
+        && (!('creativeTwists' in data) || (data.creativeTwists is list && data.creativeTwists.size() <= 8))
+        && (!('preventionTip' in data) || isValidString(data.preventionTip, 0, 600))
+        && data.language in ['ru', 'uk', 'en']
+        && data.createdAt is timestamp;
+    }
+
+    // Connection test doc read-only denial handled safely by client catch
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLanguage', 'updatedAt']);
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      match /projects/{projectId} {
+        allow get: if isValidId(userId) && isValidId(projectId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(projectId)
+          && isValidProject(incoming(), userId, projectId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(projectId)
+          && isValidProject(incoming(), userId, projectId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'subtitle',
+            'skillLevel',
+            'hookSize',
+            'yarnWeight',
+            'sourceType',
+            'sourceUrl',
+            'imageUrl',
+            'materials',
+            'glossary',
+            'rows',
+            'currentRow',
+            'currentStitch',
+            'completedRows',
+            'totalStitchesLogged',
+            'rescuesCount',
+            'updatedAt'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(projectId);
+      }
+
+      match /rescues/{rescueId} {
+        allow get: if isValidId(userId) && isValidId(rescueId) && isOwner(userId);
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(rescueId)
+          && isValidRescue(incoming(), userId, rescueId)
+          && incoming().createdAt == request.time;
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(rescueId)
+          && isValidRescue(incoming(), userId, rescueId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'projectId',
+            'projectTitle',
+            'summary',
+            'confidenceLabel',
+            'errors',
+            'unravelPlan',
+            'creativeTwists',
+            'preventionTip',
+            'language'
+          ]);
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(rescueId);
+      }
+    }
+  }
+}

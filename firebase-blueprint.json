@@ -1,0 +1,147 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile metadata for HookSync cloud sync.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["ru", "uk", "en"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "CrochetProject": {
+      "title": "CrochetProject",
+      "description": "Saved crochet pattern and live stitch/row progress.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "skillLevel": {
+          "type": "string",
+          "enum": ["beginner", "intermediate", "advanced"]
+        },
+        "hookSize": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "yarnWeight": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "sourceType": {
+          "type": "string",
+          "enum": ["starter", "ai-idea", "photo", "pdf", "youtube", "text", "custom"]
+        },
+        "currentRow": {
+          "type": "integer"
+        },
+        "currentStitch": {
+          "type": "integer"
+        },
+        "totalStitchesLogged": {
+          "type": "integer"
+        },
+        "rescuesCount": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "id", "title", "currentRow", "currentStitch", "createdAt", "updatedAt"]
+    },
+    "RescueRecord": {
+      "title": "RescueRecord",
+      "description": "Saved AI mistake rescue diagnosis and creative twists.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "confidenceLabel": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "preventionTip": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "language": {
+          "type": "string",
+          "enum": ["ru", "uk", "en"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "id", "summary", "language", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user preferences and sync profile."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/CrochetProject" },
+      "description": "User's synced crochet projects and row progress."
+    },
+    "/users/{userId}/rescues/{rescueId}": {
+      "schema": { "$ref": "#/entities/RescueRecord" },
+      "description": "User's saved crochet mistake rescue logs."
+    }
+  }
+}

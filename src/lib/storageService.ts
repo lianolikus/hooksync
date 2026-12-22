@@ -1,0 +1,311 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import type { CrochetProject, Language, RescueReport } from '../types/hooksync';
+
+const PROJECTS_KEY = 'hooksync_projects_v1';
+const RESCUES_KEY = 'hooksync_rescues_v1';
+const ACTIVE_PROJECT_KEY = 'hooksync_active_project_v1';
+const LANG_KEY = 'hooksync_lang_v1';
+
+const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
+
+function safeId(raw: string): string {
+  const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 100);
+  return cleaned && ID_PATTERN.test(cleaned) ? cleaned : `hs-${Date.now()}`;
+}
+
+export function loadLocalLanguage(): Language {
+  try {
+    const val = localStorage.getItem(LANG_KEY);
+    if (val === 'ru' || val === 'uk' || val === 'en') return val;
+  } catch {
+    // ignore storage failures
+  }
+  return 'ru';
+}
+
+export function saveLocalLanguage(lang: Language): void {
+  try {
+    localStorage.setItem(LANG_KEY, lang);
+  } catch {
+    // ignore
+  }
+}
+
+export function loadLocalProjects(): CrochetProject[] | null {
+  try {
+    const raw = localStorage.getItem(PROJECTS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLocalProjects(projects: CrochetProject[]): void {
+  try {
+    localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects.slice(0, 50)));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function loadLocalActiveProjectId(): string | null {
+  try {
+    return localStorage.getItem(ACTIVE_PROJECT_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveLocalActiveProjectId(id: string): void {
+  try {
+    localStorage.setItem(ACTIVE_PROJECT_KEY, id);
+  } catch {
+    // ignore
+  }
+}
+
+export function loadLocalRescues(): RescueReport[] | null {
+  try {
+    const raw = localStorage.getItem(RESCUES_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveLocalRescues(rescues: RescueReport[]): void {
+  try {
+    // Strip large base64 previews beyond the most recent 6 to protect localStorage quota
+    const compact = rescues.slice(0, 30).map((r, idx) =>
+      idx > 5 && r.imagePreview && r.imagePreview.startsWith('data:')
+        ? { ...r, imagePreview: undefined }
+        : r
+    );
+    localStorage.setItem(RESCUES_KEY, JSON.stringify(compact));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export async function syncUserProfile(lang: Language): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) return;
+  const path = `users/${user.uid}`;
+  const ref = doc(db, 'users', user.uid);
+  try {
+    const snap = await getDoc(ref);
+    if (snap.exists()) {
+      await updateDoc(ref, {
+        displayName: (user.displayName || 'Crocheter').slice(0, 120),
+        preferredLanguage: lang,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        ownerId: user.uid,
+        displayName: (user.displayName || 'Crocheter').slice(0, 120),
+        preferredLanguage: lang,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function fetchCloudProjects(uid: string): Promise<CrochetProject[]> {
+  const path = `users/${uid}/projects`;
+  try {
+    const q = query(collection(db, path), where('ownerId', '==', uid), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: String(data.id || d.id),
+        title: String(data.title || 'Project'),
+        subtitle: String(data.subtitle || ''),
+        skillLevel: (data.skillLevel === 'intermediate' || data.skillLevel === 'advanced'
+          ? data.skillLevel
+          : 'beginner') as CrochetProject['skillLevel'],
+        hookSize: String(data.hookSize || '4.0 mm'),
+        yarnWeight: String(data.yarnWeight || 'Cotton DK'),
+        imageUrl: typeof data.imageUrl === 'string' && !data.imageUrl.startsWith('data:') ? data.imageUrl : undefined,
+        sourceType: (data.sourceType || 'custom') as CrochetProject['sourceType'],
+        sourceUrl: typeof data.sourceUrl === 'string' ? data.sourceUrl : undefined,
+        materials: Array.isArray(data.materials) ? data.materials : [],
+        glossary: Array.isArray(data.glossary) ? data.glossary : [],
+        rows: Array.isArray(data.rows) ? data.rows : [],
+        currentRow: Number(data.currentRow || 1),
+        currentStitch: Number(data.currentStitch || 0),
+        completedRows: Array.isArray(data.completedRows) ? data.completedRows : [],
+        totalStitchesLogged: Number(data.totalStitchesLogged || 0),
+        rescuesCount: Number(data.rescuesCount || 0),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function saveCloudProject(project: CrochetProject): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const projectId = safeId(project.id);
+  const path = `users/${uid}/projects/${projectId}`;
+  try {
+    const safeRows = project.rows.slice(0, 80).map((r) => ({
+      rowNumber: Math.max(1, Math.floor(r.rowNumber)),
+      stitches: Math.max(1, Math.floor(r.stitches)),
+      instruction: String(r.instruction || '').slice(0, 600),
+      recoveryTip: String(r.recoveryTip || '').slice(0, 400),
+      ...(r.abbreviationHint ? { abbreviationHint: String(r.abbreviationHint).slice(0, 120) } : {}),
+    }));
+    const ref = doc(db, 'users', uid, 'projects', projectId);
+    const payload = {
+      title: String(project.title || 'Project').slice(0, 160),
+      subtitle: String(project.subtitle || '').slice(0, 400),
+      skillLevel: project.skillLevel,
+      hookSize: String(project.hookSize || '4.0 mm').slice(0, 40),
+      yarnWeight: String(project.yarnWeight || 'Cotton DK').slice(0, 100),
+      sourceType: project.sourceType,
+      materials: project.materials.slice(0, 20).map((m) => String(m).slice(0, 160)),
+      glossary: project.glossary.slice(0, 20).map((g) => ({
+        abbr: String(g.abbr).slice(0, 24),
+        name: String(g.name).slice(0, 80),
+        description: String(g.description).slice(0, 240),
+      })),
+      rows: safeRows,
+      currentRow: Math.max(1, Math.floor(project.currentRow)),
+      currentStitch: Math.max(0, Math.floor(project.currentStitch)),
+      completedRows: project.completedRows.slice(0, 80).map((n) => Math.max(1, Math.floor(n))),
+      totalStitchesLogged: Math.max(0, Math.floor(project.totalStitchesLogged)),
+      rescuesCount: Math.max(0, Math.floor(project.rescuesCount)),
+      ...(project.imageUrl && !project.imageUrl.startsWith('data:')
+        ? { imageUrl: project.imageUrl.slice(0, 500) }
+        : {}),
+      updatedAt: serverTimestamp(),
+    };
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      await updateDoc(ref, payload);
+    } else {
+      await setDoc(ref, {
+        ...payload,
+        ownerId: uid,
+        id: projectId,
+        createdAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCloudProject(projectId: string): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const safe = safeId(projectId);
+  const path = `users/${uid}/projects/${safe}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'projects', safe));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
+
+export async function fetchCloudRescues(uid: string): Promise<RescueReport[]> {
+  const path = `users/${uid}/rescues`;
+  try {
+    const q = query(collection(db, path), where('ownerId', '==', uid), limit(30));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: String(data.id || d.id),
+        projectId: typeof data.projectId === 'string' ? data.projectId : undefined,
+        projectTitle: typeof data.projectTitle === 'string' ? data.projectTitle : undefined,
+        summary: String(data.summary || ''),
+        confidenceLabel: String(data.confidenceLabel || ''),
+        errors: Array.isArray(data.errors) ? data.errors : [],
+        unravelPlan: data.unravelPlan || {
+          rowsToUnravel: 0,
+          stitchesToUnravel: 0,
+          safeStopMarker: '',
+          steps: [],
+        },
+        creativeTwists: Array.isArray(data.creativeTwists) ? data.creativeTwists : [],
+        preventionTip: String(data.preventionTip || ''),
+        language: (data.language === 'en' || data.language === 'uk' ? data.language : 'ru') as Language,
+        createdAt: new Date().toISOString(),
+      };
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, path);
+  }
+}
+
+export async function saveCloudRescue(rescue: RescueReport): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const rescueId = safeId(rescue.id);
+  const path = `users/${uid}/rescues/${rescueId}`;
+  try {
+    const ref = doc(db, 'users', uid, 'rescues', rescueId);
+    const payload = {
+      ...(rescue.projectId ? { projectId: safeId(rescue.projectId) } : {}),
+      ...(rescue.projectTitle ? { projectTitle: String(rescue.projectTitle).slice(0, 160) } : {}),
+      summary: String(rescue.summary || '').slice(0, 1000),
+      confidenceLabel: String(rescue.confidenceLabel || '').slice(0, 200),
+      errors: rescue.errors.slice(0, 10),
+      unravelPlan: rescue.unravelPlan,
+      creativeTwists: rescue.creativeTwists.slice(0, 8),
+      preventionTip: String(rescue.preventionTip || '').slice(0, 600),
+      language: rescue.language,
+    };
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      await updateDoc(ref, payload);
+    } else {
+      await setDoc(ref, {
+        ...payload,
+        ownerId: uid,
+        id: rescueId,
+        createdAt: serverTimestamp(),
+      });
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteCloudRescue(rescueId: string): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const safe = safeId(rescueId);
+  const path = `users/${uid}/rescues/${safe}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'rescues', safe));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, path);
+  }
+}
