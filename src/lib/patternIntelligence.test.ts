@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyPatternCorrections,
   auditPatternMath,
   computeGarmentMaterials,
   createProjectSnapshot,
@@ -41,6 +42,22 @@ test('auditPatternMath passes clean shaping patterns and catches mismatches & si
   assert.ok(flawed.issues.some((i) => i.category === 'missing-info' && i.rowNumber === 4));
 });
 
+test('applyPatternCorrections updates only proposed rows and rejects invalid proposals', () => {
+  const corrected = applyPatternCorrections(baseRows, [
+    { rowNumber: 2, stitches: 17, instruction: '(1 sc, inc) × 5 + 2 sc (17)' },
+  ]);
+  assert.equal(corrected[0].stitches, baseRows[0].stitches);
+  assert.equal(corrected[1].stitches, 17);
+  assert.equal(corrected[1].instruction, '(1 sc, inc) × 5 + 2 sc (17)');
+  assert.throws(
+    () =>
+      applyPatternCorrections(baseRows, [
+        { rowNumber: 9, stitches: 17, instruction: '17 sc' },
+      ]),
+    /row that does not exist/
+  );
+});
+
 test('computeGarmentMaterials adds garment-specific notions for tote, cardigan, and beanie', () => {
   const tote = computeGarmentMaterials('tote', 'worsted', '5.0 mm', 1200, 2);
   assert.ok(tote.some((m) => m.key === 'bagLining'));
@@ -78,6 +95,35 @@ test('scalePatternWithMeasurements uses custom dimensions, adjusts shaping, and 
   assert.ok(scaled.warnings.some((w) => w.code === 'large-scale'));
   assert.ok(scaled.warnings.some((w) => w.code === 'shaping-risk'));
   assert.ok(scaled.warnings.some((w) => w.code === 'aspect-drift'));
+});
+
+test('scalePatternWithMeasurements uses exact imported size rows instead of size multipliers', () => {
+  const exactLargeRows: PatternRow[] = [
+    { rowNumber: 1, stitches: 24, instruction: '24 sc', recoveryTip: '' },
+    { rowNumber: 2, stitches: 30, instruction: '30 sc', recoveryTip: '' },
+  ];
+  const scaled = scalePatternWithMeasurements(
+    baseRows,
+    {
+      baseStitchesPer10cm: 16,
+      baseRowsPer10cm: 18,
+      newStitchesPer10cm: 16,
+      newRowsPer10cm: 18,
+      sizePreset: 'l',
+      useCustomMeasurements: false,
+      baseWidthCm: 50,
+      targetWidthCm: 54,
+      baseLengthCm: 24,
+      targetLengthCm: 24,
+      scaleRowCount: false,
+    },
+    'st',
+    exactLargeRows
+  );
+
+  assert.deepEqual(scaled.rows.map((row) => row.stitches), [24, 30]);
+  assert.equal(scaled.originalRowCount, 2);
+  assert.equal(scaled.stitchFactor, 1);
 });
 
 test('createProjectSnapshot and restoreProjectFromSnapshot preserve and revert state safely', () => {

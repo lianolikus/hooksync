@@ -53,6 +53,7 @@ export const PatternScalerPanel: React.FC<PatternScalerPanelProps> = ({
   const [baseLengthCm, setBaseLengthCm] = useState(24);
   const [targetLengthCm, setTargetLengthCm] = useState(24);
   const [scaleRowCount, setScaleRowCount] = useState(false);
+  const originalSizeRows = !useCustom ? project.sizeOptions?.[sizePreset] : undefined;
 
   const preview = useMemo(
     () =>
@@ -71,7 +72,8 @@ export const PatternScalerPanel: React.FC<PatternScalerPanelProps> = ({
           targetLengthCm,
           scaleRowCount,
         },
-        t.tracker.stitches
+        t.tracker.stitches,
+        originalSizeRows
       ),
     [
       project.rows,
@@ -87,6 +89,7 @@ export const PatternScalerPanel: React.FC<PatternScalerPanelProps> = ({
       targetLengthCm,
       scaleRowCount,
       t.tracker.stitches,
+      originalSizeRows,
     ]
   );
 
@@ -163,11 +166,20 @@ export const PatternScalerPanel: React.FC<PatternScalerPanelProps> = ({
                     ? 'bg-[#FF2E93] border-[#FF2E93] text-white'
                     : 'bg-[#1A1824] border-white/[0.08] text-[#F5F3F7]/75 hover:border-white/25 hover:text-white'
                 }`}
+                aria-label={`${sz.toUpperCase()}${project.sizeOptions?.[sz] ? ` — ${t.patterns.sizeExactSource}` : ''}`}
               >
-                {sz.toUpperCase()}
+                <span className="inline-flex items-center gap-1.5">
+                  {sz.toUpperCase()}
+                  {project.sizeOptions?.[sz] && (
+                    <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-[#00F5A0]" />
+                  )}
+                </span>
               </button>
             ))}
           </div>
+          <p role="status" className={`text-xs leading-relaxed ${originalSizeRows ? 'text-[#00F5A0]' : 'text-[#FFB020]'}`}>
+            {originalSizeRows ? t.patterns.sizeExactSource : t.patterns.sizeEstimatedSource}
+          </p>
         </div>
       ) : (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-[6px] border border-[#FF2E93]/25 bg-[#16151E] p-3.5">
@@ -177,6 +189,8 @@ export const PatternScalerPanel: React.FC<PatternScalerPanelProps> = ({
             </span>
             <input
               type="number"
+              name="baseWidthCm"
+              autoComplete="off"
               min={5}
               max={400}
               value={baseWidthCm}
@@ -190,6 +204,8 @@ export const PatternScalerPanel: React.FC<PatternScalerPanelProps> = ({
             </span>
             <input
               type="number"
+              name="targetWidthCm"
+              autoComplete="off"
               min={5}
               max={400}
               data-testid="scale-target-width"
@@ -204,6 +220,8 @@ export const PatternScalerPanel: React.FC<PatternScalerPanelProps> = ({
             </span>
             <input
               type="number"
+              name="baseLengthCm"
+              autoComplete="off"
               min={5}
               max={400}
               value={baseLengthCm}
@@ -217,6 +235,8 @@ export const PatternScalerPanel: React.FC<PatternScalerPanelProps> = ({
             </span>
             <input
               type="number"
+              name="targetLengthCm"
+              autoComplete="off"
               min={5}
               max={400}
               data-testid="scale-target-length"
@@ -241,6 +261,8 @@ export const PatternScalerPanel: React.FC<PatternScalerPanelProps> = ({
               </span>
               <input
                 type="number"
+                name="baseStitchesPer10cm"
+                autoComplete="off"
                 min={2}
                 max={80}
                 value={baseSt}
@@ -254,6 +276,8 @@ export const PatternScalerPanel: React.FC<PatternScalerPanelProps> = ({
               </span>
               <input
                 type="number"
+                name="baseRowsPer10cm"
+                autoComplete="off"
                 min={2}
                 max={80}
                 value={baseRows}
@@ -275,6 +299,8 @@ export const PatternScalerPanel: React.FC<PatternScalerPanelProps> = ({
               </span>
               <input
                 type="number"
+                name="newStitchesPer10cm"
+                autoComplete="off"
                 min={2}
                 max={80}
                 data-testid="scale-new-stitches"
@@ -289,6 +315,8 @@ export const PatternScalerPanel: React.FC<PatternScalerPanelProps> = ({
               </span>
               <input
                 type="number"
+                name="newRowsPer10cm"
+                autoComplete="off"
                 min={2}
                 max={80}
                 value={newRows}

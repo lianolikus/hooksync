@@ -29,6 +29,7 @@ import {
 import {
   deleteCloudProject,
   deleteCloudRescue,
+  deletePatternSourceMedia,
   fetchCloudProjects,
   fetchCloudRescues,
   loadLocalActiveProjectId,
@@ -145,7 +146,18 @@ export default function App() {
           setProjects((prev) => {
             const merged = new Map<string, CrochetProject>();
             for (const p of prev) merged.set(p.id, p);
-            for (const cp of cloudProjects) merged.set(cp.id, cp);
+            for (const cp of cloudProjects) {
+              const local = merged.get(cp.id);
+              merged.set(cp.id, {
+                ...local,
+                ...cp,
+                imageUrl: cp.imageUrl ?? local?.imageUrl,
+                sourceMediaKey: local?.sourceMediaKey,
+                sourceMediaMimeType: local?.sourceMediaMimeType,
+                sourceImageIsFinishedProduct: local?.sourceImageIsFinishedProduct,
+                finishedProductPage: local?.finishedProductPage ?? cp.finishedProductPage,
+              });
+            }
             return Array.from(merged.values());
           });
         }
@@ -372,6 +384,14 @@ export default function App() {
   }, []);
 
   const handleDeleteProject = (id: string) => {
+    const projectToDelete = projects.find((project) => project.id === id);
+    if (
+      projects.length > 1 &&
+      projectToDelete?.sourceMediaKey &&
+      !projects.some((project) => project.id !== id && project.sourceMediaKey === projectToDelete.sourceMediaKey)
+    ) {
+      deletePatternSourceMedia(projectToDelete.sourceMediaKey).catch((err) => console.error(err));
+    }
     setProjects((prev) => {
       if (prev.length <= 1) return prev;
       const next = prev.filter((p) => p.id !== id);

@@ -149,6 +149,79 @@ const patternAuditSchema = z.object({
   language: z.enum(['ru', 'uk', 'en']).default('ru'),
 });
 
+const generatedPatternRowSchema = z.object({
+  rowNumber: z.number().int().min(1).max(500),
+  stitches: z.number().int().min(1).max(2000),
+  instruction: z.string().min(1).max(1200),
+  recoveryTip: z.string().max(800),
+  abbreviationHint: z.string().max(240).optional(),
+  referencePage: z.number().int().min(1).max(1000).nullable(),
+  referencePhoto: z.boolean(),
+  referenceCaption: z.string().max(200).nullable(),
+});
+
+const generatedPatternSchema = z.object({
+  title: z.string().min(1).max(200),
+  subtitle: z.string().max(1000),
+  skillLevel: z.enum(['beginner', 'intermediate', 'advanced']),
+  hookSize: z.string().max(40),
+  yarnWeight: z.string().max(80),
+  materials: z.array(z.string().max(240)).max(40),
+  glossary: z
+    .array(
+      z.object({
+        abbr: z.string().max(40),
+        name: z.string().max(120),
+        description: z.string().max(500),
+      })
+    )
+    .max(60),
+  rows: z.array(generatedPatternRowSchema).min(1).max(120),
+  sizeOptions: z
+    .array(
+      z.object({
+        size: z.enum(['xs', 's', 'm', 'l', 'xl']),
+        rows: z.array(generatedPatternRowSchema).min(1).max(120),
+      })
+    )
+    .max(5),
+  sourceImageIsFinishedProduct: z.boolean(),
+  finishedProductPage: z.number().int().min(1).max(1000).nullable(),
+});
+
+const patternAuditResultSchema = z.object({
+  status: z.enum(['ready', 'check', 'fix']),
+  score: z.number().int().min(0).max(100),
+  summary: z.string().min(1).max(1000),
+  issues: z
+    .array(
+      z.object({
+        rowNumber: z.number().int().min(1).max(500).nullable(),
+        category: z.enum([
+          'count-mismatch',
+          'shaping-jump',
+          'sequence',
+          'missing-info',
+          'author-error',
+        ]),
+        severity: z.enum(['low', 'medium', 'high']),
+        title: z.string().min(1).max(160),
+        detail: z.string().min(1).max(1000),
+        suggestion: z.string().min(1).max(1000),
+      })
+    )
+    .max(120),
+  correctedRows: z
+    .array(
+      z.object({
+        rowNumber: z.number().int().min(1).max(500),
+        stitches: z.number().int().min(1).max(2000),
+        instruction: z.string().min(1).max(1200),
+      })
+    )
+    .max(120),
+});
+
 const explainRowSchema = z.object({
   line: z.string().min(2).max(1500),
   rowNumber: z.number().int().min(1).max(500).optional(),
@@ -311,7 +384,7 @@ async function startServer() {
       }
       inputs.push({
         type: 'text',
-        text: `Convert this uploaded crochet ${mediaMimeType === 'application/pdf' ? 'PDF pattern' : 'photo'} into a clear, friendly, step-by-step row-by-row tutorial with stitch counts and a practical recovery tip for each row. Target level: ${skillLevel}, hook: ${hookSize}, yarn: ${yarnWeight}. ${prompt ? `Extra notes: ${prompt}` : ''}`,
+        text: `Convert this uploaded crochet ${mediaMimeType === 'application/pdf' ? 'PDF pattern' : 'photo'} into a clear, friendly, step-by-step row-by-row tutorial with stitch counts and a practical recovery tip for each row. Preserve all exact size variants explicitly present in the source. For PDFs, include the one-based page number for a process photo relevant to a row, and identify the finished-product photo page when present. For uploaded images, mark a row as photo-referenced only when the image clearly illustrates that step. Give each reference a short accurate caption, or null if there is no reference. Never invent page numbers or claim an image exists when it does not. Target level: ${skillLevel}, hook: ${hookSize}, yarn: ${yarnWeight}. ${prompt ? `Extra notes: ${prompt}` : ''}`,
       });
     } else if (mode === 'youtube') {
       if (url && !isSafeExternalUrl(url)) {
@@ -353,7 +426,7 @@ async function startServer() {
       const interaction = await ai.interactions.create({
         model: 'gemini-helium',
         store: false,
-        system_instruction: `You are HookSync Pattern Studio, a master crochet designer and friendly teacher. Respond exclusively in ${langName} with accurate crochet abbreviations and terms for ${langName}. Every row MUST include a positive integer "stitches" count and a practical "recoveryTip" explaining how to rescue that specific row without starting over.`,
+        system_instruction: `You are HookSync Pattern Studio, a master crochet designer and friendly teacher. Respond exclusively in ${langName} with accurate crochet abbreviations and terms for ${langName}. Every row MUST include a positive integer "stitches" count and a practical "recoveryTip" explaining how to rescue that specific row without starting over. Include exact sizeOptions only when the source explicitly provides them; otherwise return an empty array. Include source page/photo references only when directly visible in the uploaded source. Set sourceImageIsFinishedProduct true only when an uploaded image clearly shows the completed item.`,
         input: inputs,
         ...(useUrlContext ? { tools: [{ type: 'url_context' as const }] } : {}),
         response_format: {
@@ -390,12 +463,72 @@ async function startServer() {
                     instruction: { type: 'string' },
                     recoveryTip: { type: 'string' },
                     abbreviationHint: { type: 'string' },
+                    referencePage: { type: ['integer', 'null'] },
+                    referencePhoto: { type: 'boolean' },
+                    referenceCaption: { type: ['string', 'null'] },
                   },
-                  required: ['rowNumber', 'stitches', 'instruction', 'recoveryTip'],
+                  required: [
+                    'rowNumber',
+                    'stitches',
+                    'instruction',
+                    'recoveryTip',
+                    'referencePage',
+                    'referencePhoto',
+                    'referenceCaption',
+                  ],
                 },
               },
+              sizeOptions: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    size: { type: 'string', enum: ['xs', 's', 'm', 'l', 'xl'] },
+                    rows: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          rowNumber: { type: 'integer' },
+                          stitches: { type: 'integer' },
+                          instruction: { type: 'string' },
+                          recoveryTip: { type: 'string' },
+                          abbreviationHint: { type: 'string' },
+                          referencePage: { type: ['integer', 'null'] },
+                          referencePhoto: { type: 'boolean' },
+                          referenceCaption: { type: ['string', 'null'] },
+                        },
+                        required: [
+                          'rowNumber',
+                          'stitches',
+                          'instruction',
+                          'recoveryTip',
+                          'referencePage',
+                          'referencePhoto',
+                          'referenceCaption',
+                        ],
+                      },
+                    },
+                  },
+                  required: ['size', 'rows'],
+                },
+              },
+              sourceImageIsFinishedProduct: { type: 'boolean' },
+              finishedProductPage: { type: ['integer', 'null'] },
             },
-            required: ['title', 'subtitle', 'skillLevel', 'hookSize', 'yarnWeight', 'materials', 'glossary', 'rows'],
+            required: [
+              'title',
+              'subtitle',
+              'skillLevel',
+              'hookSize',
+              'yarnWeight',
+              'materials',
+              'glossary',
+              'rows',
+              'sizeOptions',
+              'sourceImageIsFinishedProduct',
+              'finishedProductPage',
+            ],
           },
         },
       });
@@ -405,7 +538,20 @@ async function startServer() {
         res.status(502).json({ error: 'Gemini returned an empty pattern.' });
         return;
       }
-      const pattern = JSON.parse(rawText);
+      const generated = generatedPatternSchema.safeParse(JSON.parse(rawText));
+      if (!generated.success) {
+        res.status(502).json({ error: 'Gemini returned a pattern with invalid row, size, or photo data.' });
+        return;
+      }
+      const pattern = generated.data;
+      const sizeRows = new Set<string>();
+      for (const option of pattern.sizeOptions) {
+        if (sizeRows.has(option.size)) {
+          res.status(502).json({ error: 'Gemini returned a duplicate size variant.' });
+          return;
+        }
+        sizeRows.add(option.size);
+      }
       res.json({ pattern });
     } catch (err) {
       const apiErr = extractApiError(err);
@@ -520,7 +666,7 @@ async function startServer() {
           yarnWeight ? `Yarn: ${yarnWeight}` : '',
           skillLevel ? `Level: ${skillLevel}` : '',
           `Rows:\n${formattedRows}`,
-          `Return a pre-flight readiness verdict ("ready", "check", or "fix"), integer score 0-100, concise summary, and any specific issues (empty array if spotless).`,
+          `Return a pre-flight readiness verdict ("ready", "check", or "fix"), integer score 0-100, concise summary, and any specific issues (empty array if spotless). Include correctedRows as rowNumber/stitches/instruction edits only when you can determine an unambiguous repair from the provided pattern; return an empty array when the source is ambiguous. Keep the original instructions and values for rows that do not need a correction.`,
         ]
           .filter(Boolean)
           .join('\n'),
@@ -551,8 +697,20 @@ async function startServer() {
                   required: ['rowNumber', 'category', 'severity', 'title', 'detail', 'suggestion'],
                 },
               },
+              correctedRows: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    rowNumber: { type: 'integer' },
+                    stitches: { type: 'integer' },
+                    instruction: { type: 'string' },
+                  },
+                  required: ['rowNumber', 'stitches', 'instruction'],
+                },
+              },
             },
-            required: ['status', 'score', 'summary', 'issues'],
+            required: ['status', 'score', 'summary', 'issues', 'correctedRows'],
           },
         },
       });
@@ -562,7 +720,21 @@ async function startServer() {
         res.status(502).json({ error: 'Gemini returned an empty audit report.' });
         return;
       }
-      const audit = JSON.parse(rawText);
+      const validatedAudit = patternAuditResultSchema.safeParse(JSON.parse(rawText));
+      if (!validatedAudit.success) {
+        res.status(502).json({ error: 'Gemini returned an invalid pattern audit or correction.' });
+        return;
+      }
+      const audit = validatedAudit.data;
+      const sourceRows = new Set(rows.map((row) => row.rowNumber));
+      const correctedRowNumbers = new Set<number>();
+      for (const correction of audit.correctedRows) {
+        if (!sourceRows.has(correction.rowNumber) || correctedRowNumbers.has(correction.rowNumber)) {
+          res.status(502).json({ error: 'Gemini returned a correction for an unknown or duplicate row.' });
+          return;
+        }
+        correctedRowNumbers.add(correction.rowNumber);
+      }
       res.json({
         report: {
           ...audit,

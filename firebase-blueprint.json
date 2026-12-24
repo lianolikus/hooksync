@@ -64,6 +64,16 @@
           "type": "string",
           "maxLength": 100
         },
+        "sizeOptions": {
+          "type": "object",
+          "properties": {
+            "xs": { "type": "array", "items": { "type": "object" } },
+            "s": { "type": "array", "items": { "type": "object" } },
+            "m": { "type": "array", "items": { "type": "object" } },
+            "l": { "type": "array", "items": { "type": "object" } },
+            "xl": { "type": "array", "items": { "type": "object" } }
+          }
+        },
         "sourceType": {
           "type": "string",
           "enum": ["starter", "ai-idea", "photo", "pdf", "youtube", "text", "custom"]

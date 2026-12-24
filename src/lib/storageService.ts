@@ -18,6 +18,8 @@ import type {
   Language,
   ProjectSnapshot,
   RescueReport,
+  PatternRow,
+  SizePresetKey,
 } from '../types/hooksync';
 
 const PROJECTS_KEY = 'hooksync_projects_v1';
@@ -26,8 +28,53 @@ const SESSIONS_KEY = 'hooksync_sessions_v1';
 const SNAPSHOTS_KEY = 'hooksync_snapshots_v1';
 const ACTIVE_PROJECT_KEY = 'hooksync_active_project_v1';
 const LANG_KEY = 'hooksync_lang_v1';
+const PATTERN_MEDIA_DB = 'hooksync_pattern_media_v1';
+const PATTERN_MEDIA_STORE = 'source-files';
 
 const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
+const SIZE_KEYS: SizePresetKey[] = ['xs', 's', 'm', 'l', 'xl'];
+
+function readPatternRows(value: unknown): PatternRow[] {
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 80).flatMap((item) => {
+    if (
+      typeof item !== 'object' ||
+      item === null ||
+      typeof item.rowNumber !== 'number' ||
+      typeof item.stitches !== 'number' ||
+      typeof item.instruction !== 'string'
+    ) {
+      return [];
+    }
+    const row = item as Record<string, unknown>;
+    return [{
+      rowNumber: Math.max(1, Math.floor(row.rowNumber as number)),
+      stitches: Math.max(1, Math.floor(row.stitches as number)),
+      instruction: (row.instruction as string).slice(0, 1200),
+      recoveryTip: typeof row.recoveryTip === 'string' ? row.recoveryTip.slice(0, 800) : '',
+      ...(typeof row.abbreviationHint === 'string'
+        ? { abbreviationHint: row.abbreviationHint.slice(0, 240) }
+        : {}),
+      ...(typeof row.referencePage === 'number' && Number.isInteger(row.referencePage) && row.referencePage > 0
+        ? { referencePage: row.referencePage }
+        : {}),
+      ...(row.referencePhoto === true ? { referencePhoto: true } : {}),
+      ...(typeof row.referenceCaption === 'string'
+        ? { referenceCaption: row.referenceCaption.slice(0, 200) }
+        : {}),
+    }];
+  });
+}
+
+function readSizeOptions(value: unknown): Partial<Record<SizePresetKey, PatternRow[]>> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return {};
+  const options = value as Record<string, unknown>;
+  return Object.fromEntries(
+    SIZE_KEYS.flatMap((size) =>
+      Array.isArray(options[size]) ? [[size, readPatternRows(options[size])]] : []
+    )
+  ) as Partial<Record<SizePresetKey, PatternRow[]>>;
+}
 
 function safeId(raw: string): string {
   const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 100);
@@ -68,6 +115,86 @@ export function saveLocalProjects(projects: CrochetProject[]): void {
     localStorage.setItem(PROJECTS_KEY, JSON.stringify(projects.slice(0, 50)));
   } catch {
     // ignore quota errors
+  }
+}
+
+function openPatternMediaDb(): Promise<IDBDatabase> {
+  if (typeof indexedDB === 'undefined') {
+    return Promise.reject(new Error('This browser does not support local pattern media storage.'));
+  }
+
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(PATTERN_MEDIA_DB, 1);
+    request.onupgradeneeded = () => {
+      request.result.createObjectStore(PATTERN_MEDIA_STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error('Could not open pattern media storage.'));
+    request.onblocked = () => reject(new Error('Pattern media storage is blocked by another tab.'));
+  });
+}
+
+export async function savePatternSourceMedia(
+  mediaKey: string,
+  dataUrl: string,
+  mimeType: string
+): Promise<void> {
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(mediaKey)) {
+    throw new Error('Invalid pattern media identifier.');
+  }
+  if (!['image/jpeg', 'image/png', 'image/webp', 'application/pdf'].includes(mimeType)) {
+    throw new Error('Unsupported pattern reference file type.');
+  }
+
+  const response = await fetch(dataUrl);
+  if (!response.ok) {
+    throw new Error('Could not read the uploaded pattern reference file.');
+  }
+  const file = await response.blob();
+  if (file.type !== mimeType) {
+    throw new Error('The uploaded pattern reference file type changed unexpectedly.');
+  }
+
+  const db = await openPatternMediaDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(PATTERN_MEDIA_STORE, 'readwrite');
+      transaction.objectStore(PATTERN_MEDIA_STORE).put(file, mediaKey);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error('Could not save pattern media.'));
+      transaction.onabort = () => reject(transaction.error ?? new Error('Pattern media save was cancelled.'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function getPatternSourceMedia(mediaKey: string): Promise<Blob | null> {
+  const db = await openPatternMediaDb();
+  try {
+    return await new Promise<Blob | null>((resolve, reject) => {
+      const transaction = db.transaction(PATTERN_MEDIA_STORE, 'readonly');
+      const request = transaction.objectStore(PATTERN_MEDIA_STORE).get(mediaKey);
+      request.onsuccess = () => resolve(request.result instanceof Blob ? request.result : null);
+      request.onerror = () => reject(request.error ?? new Error('Could not load pattern media.'));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function deletePatternSourceMedia(mediaKey: string): Promise<void> {
+  const db = await openPatternMediaDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const transaction = db.transaction(PATTERN_MEDIA_STORE, 'readwrite');
+      transaction.objectStore(PATTERN_MEDIA_STORE).delete(mediaKey);
+      transaction.oncomplete = () => resolve();
+      transaction.onerror = () => reject(transaction.error ?? new Error('Could not delete pattern media.'));
+      transaction.onabort = () => reject(transaction.error ?? new Error('Pattern media deletion was cancelled.'));
+    });
+  } finally {
+    db.close();
   }
 }
 
@@ -210,7 +337,8 @@ export async function fetchCloudProjects(uid: string): Promise<CrochetProject[]>
         sourceUrl: typeof data.sourceUrl === 'string' ? data.sourceUrl : undefined,
         materials: Array.isArray(data.materials) ? data.materials : [],
         glossary: Array.isArray(data.glossary) ? data.glossary : [],
-        rows: Array.isArray(data.rows) ? data.rows : [],
+        rows: readPatternRows(data.rows),
+        sizeOptions: readSizeOptions(data.sizeOptions),
         currentRow: Number(data.currentRow || 1),
         currentStitch: Number(data.currentStitch || 0),
         completedRows: Array.isArray(data.completedRows) ? data.completedRows : [],
@@ -237,7 +365,37 @@ export async function saveCloudProject(project: CrochetProject): Promise<void> {
       instruction: String(r.instruction || '').slice(0, 600),
       recoveryTip: String(r.recoveryTip || '').slice(0, 400),
       ...(r.abbreviationHint ? { abbreviationHint: String(r.abbreviationHint).slice(0, 120) } : {}),
+      ...(typeof r.referencePage === 'number' &&
+      Number.isInteger(r.referencePage) &&
+      r.referencePage > 0
+        ? { referencePage: Math.floor(r.referencePage) }
+        : {}),
+      ...(r.referencePhoto ? { referencePhoto: true } : {}),
+      ...(r.referenceCaption ? { referenceCaption: String(r.referenceCaption).slice(0, 200) } : {}),
     }));
+    const safeSizeOptions = Object.fromEntries(
+      SIZE_KEYS.flatMap((size) => {
+        const rows = project.sizeOptions?.[size];
+        if (!rows?.length) return [];
+        return [[
+          size,
+          rows.slice(0, 80).map((r) => ({
+            rowNumber: Math.max(1, Math.floor(r.rowNumber)),
+            stitches: Math.max(1, Math.floor(r.stitches)),
+            instruction: String(r.instruction || '').slice(0, 600),
+            recoveryTip: String(r.recoveryTip || '').slice(0, 400),
+            ...(r.abbreviationHint ? { abbreviationHint: String(r.abbreviationHint).slice(0, 120) } : {}),
+            ...(typeof r.referencePage === 'number' &&
+            Number.isInteger(r.referencePage) &&
+            r.referencePage > 0
+              ? { referencePage: Math.floor(r.referencePage) }
+              : {}),
+            ...(r.referencePhoto ? { referencePhoto: true } : {}),
+            ...(r.referenceCaption ? { referenceCaption: String(r.referenceCaption).slice(0, 200) } : {}),
+          })),
+        ]];
+      })
+    );
     const ref = doc(db, 'users', uid, 'projects', projectId);
     const payload = {
       title: String(project.title || 'Project').slice(0, 160),
@@ -253,6 +411,7 @@ export async function saveCloudProject(project: CrochetProject): Promise<void> {
         description: String(g.description).slice(0, 240),
       })),
       rows: safeRows,
+      ...(Object.keys(safeSizeOptions).length > 0 ? { sizeOptions: safeSizeOptions } : {}),
       currentRow: Math.max(1, Math.floor(project.currentRow)),
       currentStitch: Math.max(0, Math.floor(project.currentStitch)),
       completedRows: project.completedRows.slice(0, 80).map((n) => Math.max(1, Math.floor(n))),
