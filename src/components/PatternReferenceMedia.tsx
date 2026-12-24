@@ -3,6 +3,7 @@ import { getPatternSourceMedia } from '../lib/storageService';
 
 interface PatternReferenceMediaProps {
   mediaKey: string;
+  ownerId: string | null;
   mimeType: string;
   page?: number;
   caption: string;
@@ -13,6 +14,7 @@ interface PatternReferenceMediaProps {
 
 export const PatternReferenceMedia: React.FC<PatternReferenceMediaProps> = ({
   mediaKey,
+  ownerId,
   mimeType,
   page,
   caption,
@@ -29,7 +31,7 @@ export const PatternReferenceMedia: React.FC<PatternReferenceMediaProps> = ({
     setMediaUrl(null);
     setLoadError(false);
 
-    getPatternSourceMedia(mediaKey)
+    getPatternSourceMedia(mediaKey, ownerId)
       .then((file) => {
         if (!active) return;
         if (!file) {
@@ -47,7 +49,7 @@ export const PatternReferenceMedia: React.FC<PatternReferenceMediaProps> = ({
       active = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [mediaKey]);
+  }, [mediaKey, ownerId]);
 
   if (loadError) {
     return (

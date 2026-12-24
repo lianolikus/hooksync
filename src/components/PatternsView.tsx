@@ -20,6 +20,7 @@ import {
   Youtube,
 } from 'lucide-react';
 import { SPEECH_LOCALES, type Translations } from '../lib/i18n';
+import { applyScaledPatternRows } from '../lib/patternIntelligence';
 import { renumberPatternRows } from '../lib/patternTools';
 import { inferYarnWeightFromText } from '../lib/yarnEstimator';
 import { savePatternSourceMedia } from '../lib/storageService';
@@ -44,6 +45,7 @@ import { PatternReferenceMedia } from './PatternReferenceMedia';
 interface PatternsViewProps {
   t: Translations;
   lang: Language;
+  mediaOwnerId: string | null;
   projects: CrochetProject[];
   snapshots: ProjectSnapshot[];
   onAddProject: (project: CrochetProject) => void;
@@ -120,6 +122,7 @@ function normalizeGeneratedRows(rawRows: unknown): PatternRow[] {
 export const PatternsView: React.FC<PatternsViewProps> = ({
   t,
   lang,
+  mediaOwnerId,
   projects,
   snapshots,
   onAddProject,
@@ -693,18 +696,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
               project={tutorialProject}
               onClose={() => setShowScaler(false)}
               onApplyRows={(scaledRows, label) => {
-                onUpdateProject(
-                  {
-                    ...tutorialProject,
-                    rows: scaledRows,
-                    sizeOptions: undefined,
-                    subtitle: `${tutorialProject.subtitle.split(' · ')[0]} · ${label}`,
-                    currentRow: Math.min(tutorialProject.currentRow, scaledRows.length),
-                    completedRows: tutorialProject.completedRows.filter((n) => n <= scaledRows.length),
-                    updatedAt: new Date().toISOString(),
-                  },
-                  'scaled'
-                );
+                onUpdateProject(applyScaledPatternRows(tutorialProject, scaledRows, label), 'scaled');
                 setShowScaler(false);
               }}
               onSaveCopy={(copyTitle, scaledRows) => {
@@ -753,6 +745,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
               ) : tutorialProject.sourceMediaKey && tutorialProject.sourceMediaMimeType ? (
                 <PatternReferenceMedia
                   mediaKey={tutorialProject.sourceMediaKey}
+                  ownerId={mediaOwnerId}
                   mimeType={tutorialProject.sourceMediaMimeType}
                   page={tutorialProject.finishedProductPage}
                   caption={t.patterns.finishedPhotoLabel}
@@ -963,6 +956,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
                               tutorialProject.sourceMediaMimeType.startsWith('image/'))) && (
                             <PatternReferenceMedia
                               mediaKey={tutorialProject.sourceMediaKey}
+                              ownerId={mediaOwnerId}
                               mimeType={tutorialProject.sourceMediaMimeType}
                               page={row.referencePage}
                               caption={row.referenceCaption || t.patterns.referencePhotoLabel}

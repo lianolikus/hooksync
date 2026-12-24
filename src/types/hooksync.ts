@@ -256,6 +256,7 @@ export interface ProjectSnapshot {
   title: string;
   subtitle: string;
   rows: PatternRow[];
+  sizeOptions?: Partial<Record<SizePresetKey, PatternRow[]>>;
   createdAt: string;
 }
 

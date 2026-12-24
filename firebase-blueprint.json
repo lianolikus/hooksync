@@ -66,12 +66,14 @@
         },
         "sizeOptions": {
           "type": "object",
+          "maxProperties": 5,
+          "additionalProperties": false,
           "properties": {
-            "xs": { "type": "array", "items": { "type": "object" } },
-            "s": { "type": "array", "items": { "type": "object" } },
-            "m": { "type": "array", "items": { "type": "object" } },
-            "l": { "type": "array", "items": { "type": "object" } },
-            "xl": { "type": "array", "items": { "type": "object" } }
+            "xs": { "type": "array", "maxItems": 120, "items": { "type": "object" } },
+            "s": { "type": "array", "maxItems": 120, "items": { "type": "object" } },
+            "m": { "type": "array", "maxItems": 120, "items": { "type": "object" } },
+            "l": { "type": "array", "maxItems": 120, "items": { "type": "object" } },
+            "xl": { "type": "array", "maxItems": 120, "items": { "type": "object" } }
           }
         },
         "sourceType": {

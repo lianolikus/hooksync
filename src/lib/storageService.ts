@@ -34,9 +34,9 @@ const PATTERN_MEDIA_STORE = 'source-files';
 const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
 const SIZE_KEYS: SizePresetKey[] = ['xs', 's', 'm', 'l', 'xl'];
 
-function readPatternRows(value: unknown): PatternRow[] {
+function readPatternRows(value: unknown, maxRows = 80): PatternRow[] {
   if (!Array.isArray(value)) return [];
-  return value.slice(0, 80).flatMap((item) => {
+  return value.slice(0, maxRows).flatMap((item) => {
     if (
       typeof item !== 'object' ||
       item === null ||
@@ -71,7 +71,7 @@ function readSizeOptions(value: unknown): Partial<Record<SizePresetKey, PatternR
   const options = value as Record<string, unknown>;
   return Object.fromEntries(
     SIZE_KEYS.flatMap((size) =>
-      Array.isArray(options[size]) ? [[size, readPatternRows(options[size])]] : []
+      Array.isArray(options[size]) ? [[size, readPatternRows(options[size], 120)]] : []
     )
   ) as Partial<Record<SizePresetKey, PatternRow[]>>;
 }
@@ -139,6 +139,7 @@ export async function savePatternSourceMedia(
   dataUrl: string,
   mimeType: string
 ): Promise<void> {
+  const ownerId = auth.currentUser?.uid ?? null;
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(mediaKey)) {
     throw new Error('Invalid pattern media identifier.');
   }
@@ -157,9 +158,15 @@ export async function savePatternSourceMedia(
 
   const db = await openPatternMediaDb();
   try {
+    if ((auth.currentUser?.uid ?? null) !== ownerId) {
+      throw new Error('The active account changed before the pattern media was saved.');
+    }
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(PATTERN_MEDIA_STORE, 'readwrite');
-      transaction.objectStore(PATTERN_MEDIA_STORE).put(file, mediaKey);
+      transaction.objectStore(PATTERN_MEDIA_STORE).put(
+        { ownerId, blob: file },
+        mediaKey
+      );
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error ?? new Error('Could not save pattern media.'));
       transaction.onabort = () => reject(transaction.error ?? new Error('Pattern media save was cancelled.'));
@@ -169,13 +176,39 @@ export async function savePatternSourceMedia(
   }
 }
 
-export async function getPatternSourceMedia(mediaKey: string): Promise<Blob | null> {
+export async function getPatternSourceMedia(
+  mediaKey: string,
+  ownerId: string | null
+): Promise<Blob | null> {
+  if ((auth.currentUser?.uid ?? null) !== ownerId) return null;
   const db = await openPatternMediaDb();
   try {
     return await new Promise<Blob | null>((resolve, reject) => {
       const transaction = db.transaction(PATTERN_MEDIA_STORE, 'readonly');
       const request = transaction.objectStore(PATTERN_MEDIA_STORE).get(mediaKey);
-      request.onsuccess = () => resolve(request.result instanceof Blob ? request.result : null);
+      request.onsuccess = () => {
+        if ((auth.currentUser?.uid ?? null) !== ownerId) {
+          resolve(null);
+          return;
+        }
+        const stored = request.result;
+        if (stored instanceof Blob) {
+          resolve(null);
+          return;
+        }
+        if (
+          typeof stored === 'object' &&
+          stored !== null &&
+          'blob' in stored &&
+          stored.blob instanceof Blob &&
+          'ownerId' in stored &&
+          stored.ownerId === ownerId
+        ) {
+          resolve(stored.blob);
+          return;
+        }
+        resolve(null);
+      };
       request.onerror = () => reject(request.error ?? new Error('Could not load pattern media.'));
     });
   } finally {
@@ -183,12 +216,33 @@ export async function getPatternSourceMedia(mediaKey: string): Promise<Blob | nu
   }
 }
 
-export async function deletePatternSourceMedia(mediaKey: string): Promise<void> {
+export async function deletePatternSourceMedia(
+  mediaKey: string,
+  ownerId: string | null
+): Promise<void> {
+  if ((auth.currentUser?.uid ?? null) !== ownerId) return;
   const db = await openPatternMediaDb();
   try {
     await new Promise<void>((resolve, reject) => {
       const transaction = db.transaction(PATTERN_MEDIA_STORE, 'readwrite');
-      transaction.objectStore(PATTERN_MEDIA_STORE).delete(mediaKey);
+      const store = transaction.objectStore(PATTERN_MEDIA_STORE);
+      const request = store.get(mediaKey);
+      request.onsuccess = () => {
+        if ((auth.currentUser?.uid ?? null) !== ownerId) return;
+        const stored = request.result;
+        if (stored instanceof Blob) {
+          if (ownerId === null) store.delete(mediaKey);
+          return;
+        }
+        if (
+          typeof stored === 'object' &&
+          stored !== null &&
+          'ownerId' in stored &&
+          stored.ownerId === ownerId
+        ) {
+          store.delete(mediaKey);
+        }
+      };
       transaction.oncomplete = () => resolve();
       transaction.onerror = () => reject(transaction.error ?? new Error('Could not delete pattern media.'));
       transaction.onabort = () => reject(transaction.error ?? new Error('Pattern media deletion was cancelled.'));
@@ -379,12 +433,12 @@ export async function saveCloudProject(project: CrochetProject): Promise<void> {
         if (!rows?.length) return [];
         return [[
           size,
-          rows.slice(0, 80).map((r) => ({
+          rows.slice(0, 120).map((r) => ({
             rowNumber: Math.max(1, Math.floor(r.rowNumber)),
             stitches: Math.max(1, Math.floor(r.stitches)),
-            instruction: String(r.instruction || '').slice(0, 600),
-            recoveryTip: String(r.recoveryTip || '').slice(0, 400),
-            ...(r.abbreviationHint ? { abbreviationHint: String(r.abbreviationHint).slice(0, 120) } : {}),
+            instruction: String(r.instruction || '').slice(0, 1200),
+            recoveryTip: String(r.recoveryTip || '').slice(0, 800),
+            ...(r.abbreviationHint ? { abbreviationHint: String(r.abbreviationHint).slice(0, 240) } : {}),
             ...(typeof r.referencePage === 'number' &&
             Number.isInteger(r.referencePage) &&
             r.referencePage > 0
@@ -411,7 +465,7 @@ export async function saveCloudProject(project: CrochetProject): Promise<void> {
         description: String(g.description).slice(0, 240),
       })),
       rows: safeRows,
-      ...(Object.keys(safeSizeOptions).length > 0 ? { sizeOptions: safeSizeOptions } : {}),
+      sizeOptions: safeSizeOptions,
       currentRow: Math.max(1, Math.floor(project.currentRow)),
       currentStitch: Math.max(0, Math.floor(project.currentStitch)),
       completedRows: project.completedRows.slice(0, 80).map((n) => Math.max(1, Math.floor(n))),

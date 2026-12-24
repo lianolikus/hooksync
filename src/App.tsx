@@ -390,7 +390,7 @@ export default function App() {
       projectToDelete?.sourceMediaKey &&
       !projects.some((project) => project.id !== id && project.sourceMediaKey === projectToDelete.sourceMediaKey)
     ) {
-      deletePatternSourceMedia(projectToDelete.sourceMediaKey).catch((err) => console.error(err));
+      deletePatternSourceMedia(projectToDelete.sourceMediaKey, user?.uid ?? null).catch((err) => console.error(err));
     }
     setProjects((prev) => {
       if (prev.length <= 1) return prev;
@@ -659,6 +659,7 @@ export default function App() {
           <PatternsView
             t={t}
             lang={lang}
+            mediaOwnerId={user?.uid ?? null}
             projects={projects}
             snapshots={snapshots}
             onAddProject={handleAddProject}

@@ -102,6 +102,11 @@ service cloud.firestore {
           data.sizeOptions is map
           && data.sizeOptions.keys().size() <= 5
           && data.sizeOptions.keys().hasOnly(['xs', 's', 'm', 'l', 'xl'])
+          && (!('xs' in data.sizeOptions) || (data.sizeOptions.xs is list && data.sizeOptions.xs.size() <= 120))
+          && (!('s' in data.sizeOptions) || (data.sizeOptions.s is list && data.sizeOptions.s.size() <= 120))
+          && (!('m' in data.sizeOptions) || (data.sizeOptions.m is list && data.sizeOptions.m.size() <= 120))
+          && (!('l' in data.sizeOptions) || (data.sizeOptions.l is list && data.sizeOptions.l.size() <= 120))
+          && (!('xl' in data.sizeOptions) || (data.sizeOptions.xl is list && data.sizeOptions.xl.size() <= 120))
         ))
         && data.currentRow is int && data.currentRow >= 1 && data.currentRow <= 500
         && data.currentStitch is int && data.currentStitch >= 0 && data.currentStitch <= 2000

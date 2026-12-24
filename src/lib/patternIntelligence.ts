@@ -445,7 +445,33 @@ export function createProjectSnapshot(
     title: project.title,
     subtitle: project.subtitle,
     rows: project.rows.map((r) => ({ ...r })),
+    sizeOptions: project.sizeOptions
+      ? Object.fromEntries(
+          Object.entries(project.sizeOptions).map(([size, rows]) => [
+            size,
+            rows?.map((row) => ({ ...row })),
+          ])
+        ) as Partial<Record<SizePresetKey, PatternRow[]>>
+      : undefined,
     createdAt: new Date().toISOString(),
+  };
+}
+
+export function applyScaledPatternRows(
+  project: CrochetProject,
+  rows: PatternRow[],
+  label: string
+): CrochetProject {
+  return {
+    ...project,
+    rows,
+    sizeOptions: undefined,
+    subtitle: `${project.subtitle.split(' · ')[0]} · ${label}`,
+    currentRow: 1,
+    currentStitch: 0,
+    completedRows: [],
+    totalStitchesLogged: 0,
+    updatedAt: new Date().toISOString(),
   };
 }
 
@@ -461,6 +487,14 @@ export function restoreProjectFromSnapshot(
     hookSize: snapshot.hookSize || current.hookSize,
     yarnWeight: snapshot.yarnWeight || current.yarnWeight,
     rows: restoredRows,
+    sizeOptions: snapshot.sizeOptions
+      ? Object.fromEntries(
+          Object.entries(snapshot.sizeOptions).map(([size, rows]) => [
+            size,
+            rows?.map((row) => ({ ...row })),
+          ])
+        ) as Partial<Record<SizePresetKey, PatternRow[]>>
+      : undefined,
     currentRow: Math.min(Math.max(1, snapshot.currentRow), restoredRows.length),
     currentStitch: Math.max(0, snapshot.currentStitch),
     completedRows: snapshot.completedRows.filter((n) => n >= 1 && n <= restoredRows.length),
