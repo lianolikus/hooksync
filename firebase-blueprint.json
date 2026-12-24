@@ -64,6 +64,18 @@
           "type": "string",
           "maxLength": 100
         },
+        "sizeOptions": {
+          "type": "object",
+          "maxProperties": 5,
+          "additionalProperties": false,
+          "properties": {
+            "xs": { "type": "array", "maxItems": 120, "items": { "type": "object" } },
+            "s": { "type": "array", "maxItems": 120, "items": { "type": "object" } },
+            "m": { "type": "array", "maxItems": 120, "items": { "type": "object" } },
+            "l": { "type": "array", "maxItems": 120, "items": { "type": "object" } },
+            "xl": { "type": "array", "maxItems": 120, "items": { "type": "object" } }
+          }
+        },
         "sourceType": {
           "type": "string",
           "enum": ["starter", "ai-idea", "photo", "pdf", "youtube", "text", "custom"]

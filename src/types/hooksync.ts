@@ -14,6 +14,9 @@ export interface PatternRow {
   instruction: string;
   recoveryTip: string;
   abbreviationHint?: string;
+  referencePage?: number;
+  referencePhoto?: boolean;
+  referenceCaption?: string;
 }
 
 export interface PatternGlossaryItem {
@@ -30,6 +33,11 @@ export interface CrochetProject {
   hookSize: string;
   yarnWeight: string;
   imageUrl?: string;
+  sourceMediaKey?: string;
+  sourceMediaMimeType?: string;
+  sourceImageIsFinishedProduct?: boolean;
+  finishedProductPage?: number;
+  sizeOptions?: Partial<Record<SizePresetKey, PatternRow[]>>;
   sourceType: 'starter' | 'ai-idea' | 'photo' | 'pdf' | 'youtube' | 'text' | 'custom';
   sourceUrl?: string;
   materials: string[];
@@ -210,6 +218,7 @@ export interface PatternAuditReport {
   score: number;
   summary: string;
   issues: PatternAuditIssue[];
+  correctedRows?: Array<Pick<PatternRow, 'rowNumber' | 'stitches' | 'instruction'>>;
   checkedByAi: boolean;
   checkedAt: string;
 }
@@ -247,6 +256,7 @@ export interface ProjectSnapshot {
   title: string;
   subtitle: string;
   rows: PatternRow[];
+  sizeOptions?: Partial<Record<SizePresetKey, PatternRow[]>>;
   createdAt: string;
 }
 

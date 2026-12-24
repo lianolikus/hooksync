@@ -8,7 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Translations } from '../lib/i18n';
-import { auditPatternMath } from '../lib/patternIntelligence';
+import { applyPatternCorrections, auditPatternMath } from '../lib/patternIntelligence';
 import type {
   CrochetProject,
   Language,
@@ -20,6 +20,7 @@ interface PatternAuditPanelProps {
   lang: Language;
   project: CrochetProject;
   onClose: () => void;
+  onSaveCorrectedCopy: (rows: CrochetProject['rows']) => void;
 }
 
 export const PatternAuditPanel: React.FC<PatternAuditPanelProps> = ({
@@ -27,13 +28,35 @@ export const PatternAuditPanel: React.FC<PatternAuditPanelProps> = ({
   lang,
   project,
   onClose,
+  onSaveCorrectedCopy,
 }) => {
   const mathReport = useMemo(() => auditPatternMath(project.rows), [project.rows]);
   const [aiReport, setAiReport] = useState<PatternAuditReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const report = aiReport ?? mathReport;
+  const report = useMemo(() => {
+    if (!aiReport) return mathReport;
+    const issues = [
+      ...new Map(
+        [...mathReport.issues, ...aiReport.issues].map((issue) => [
+          `${issue.category}:${issue.rowNumber}:${issue.title}`,
+          issue,
+        ])
+      ).values(),
+    ];
+    const hasHigh = issues.some((issue) => issue.severity === 'high');
+    const hasMedium = issues.some((issue) => issue.severity === 'medium');
+    return {
+      ...aiReport,
+      issues,
+      status: hasHigh ? 'fix' : hasMedium ? 'check' : 'ready',
+      score: Math.min(aiReport.score, mathReport.score),
+      summary: mathReport.issues.length > 0
+        ? t.patterns.auditIssuesSummary.replace('{count}', String(issues.length))
+        : aiReport.summary,
+    };
+  }, [aiReport, mathReport, t.patterns.auditIssuesSummary]);
 
   const runDeepAudit = async () => {
     setErrorMsg(null);
@@ -152,6 +175,7 @@ export const PatternAuditPanel: React.FC<PatternAuditPanelProps> = ({
             type="button"
             data-testid="audit-run-ai-btn"
             disabled={loading}
+            aria-live="polite"
             onClick={runDeepAudit}
             className="min-h-[38px] px-3.5 rounded-[4px] bg-[#FF2E93] text-white font-mono text-[11px] font-bold uppercase tracking-[0.05em] inline-flex items-center gap-1.5 hover:bg-[#E01F7D] disabled:opacity-60 transition whitespace-nowrap cursor-pointer"
           >
@@ -214,6 +238,38 @@ export const PatternAuditPanel: React.FC<PatternAuditPanelProps> = ({
               </div>
             );
           })}
+        </div>
+      )}
+
+      {aiReport?.correctedRows && aiReport.correctedRows.length > 0 && (
+        <div className="space-y-3 rounded-[6px] border border-[#00F5A0]/25 bg-[#00F5A0]/[0.04] p-3.5">
+          <h4 className="font-mono text-[11px] font-bold uppercase tracking-[0.06em] text-[#00F5A0]">
+            {t.patterns.correctedChangesLabel}
+          </h4>
+          <ul className="space-y-2 text-xs text-[#F5F3F7]/85">
+            {aiReport.correctedRows.map((correction) => (
+              <li key={correction.rowNumber} className="break-words">
+                <span className="font-mono font-bold">
+                  {t.patterns.auditRowTag} {correction.rowNumber} · {correction.stitches} {t.tracker.stitches}
+                </span>
+                <p className="mt-1">{correction.instruction}</p>
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            data-testid="audit-save-corrected-copy-btn"
+            onClick={() => {
+              try {
+                onSaveCorrectedCopy(applyPatternCorrections(project.rows, aiReport.correctedRows ?? []));
+              } catch {
+                setErrorMsg(t.common.errorGeneric);
+              }
+            }}
+            className="min-h-[40px] px-4 rounded-[4px] bg-[#00F5A0] text-[#0F0E13] font-mono text-[11px] font-bold uppercase tracking-[0.05em] hover:bg-[#00DC8F] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#00F5A0] transition cursor-pointer"
+          >
+            {t.patterns.saveCorrectedCopyBtn}
+          </button>
         </div>
       )}
     </div>

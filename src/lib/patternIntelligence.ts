@@ -51,6 +51,39 @@ export function extractExplicitRowTotal(instruction: string): number | null {
   return null;
 }
 
+export function applyPatternCorrections(
+  rows: PatternRow[],
+  corrections: Array<Pick<PatternRow, 'rowNumber' | 'stitches' | 'instruction'>>
+): PatternRow[] {
+  const correctionsByRow = new Map<number, (typeof corrections)[number]>();
+  for (const correction of corrections) {
+    if (
+      !Number.isInteger(correction.rowNumber) ||
+      correction.rowNumber < 1 ||
+      !Number.isInteger(correction.stitches) ||
+      correction.stitches < 1 ||
+      correction.stitches > 2000 ||
+      !correction.instruction.trim() ||
+      correction.instruction.length > 1200 ||
+      correctionsByRow.has(correction.rowNumber)
+    ) {
+      throw new RangeError('Pattern corrections contain an invalid or duplicate row.');
+    }
+    correctionsByRow.set(correction.rowNumber, correction);
+  }
+
+  if ([...correctionsByRow.keys()].some((rowNumber) => !rows.some((row) => row.rowNumber === rowNumber))) {
+    throw new RangeError('Pattern corrections reference a row that does not exist.');
+  }
+
+  return rows.map((row) => {
+    const correction = correctionsByRow.get(row.rowNumber);
+    return correction
+      ? { ...row, stitches: correction.stitches, instruction: correction.instruction }
+      : { ...row };
+  });
+}
+
 /**
  * Deterministic pre-flight stitch math auditor for a crochet pattern.
  * Checks sequence numbering, empty instructions, declared vs. explicit totals, and unexplained shaping jumps.
@@ -213,25 +246,33 @@ export function computeGarmentMaterials(
 export function scalePatternWithMeasurements(
   rows: PatternRow[],
   opts: MeasurementScaleOptions,
-  targetCountLabel = 'st'
+  targetCountLabel = 'st',
+  originalSizeRows?: PatternRow[]
 ): MeasurementScaleResult {
   const baseSt = clampPositive(opts.baseStitchesPer10cm, 16, 2, 120);
   const baseRows = clampPositive(opts.baseRowsPer10cm, 18, 2, 120);
   const newSt = clampPositive(opts.newStitchesPer10cm, baseSt, 2, 120);
   const newRows = clampPositive(opts.newRowsPer10cm, baseRows, 2, 120);
 
+  const hasOriginalSize = !opts.useCustomMeasurements && Boolean(originalSizeRows?.length);
   const widthFactor = opts.useCustomMeasurements
     ? clampPositive(opts.targetWidthCm, 50, 5, 400) / clampPositive(opts.baseWidthCm, 50, 5, 400)
-    : GARMENT_SIZE_MULTIPLIERS[opts.sizePreset] ?? 1.0;
+    : hasOriginalSize
+      ? 1
+      : GARMENT_SIZE_MULTIPLIERS[opts.sizePreset] ?? 1.0;
 
   const lengthFactor = opts.useCustomMeasurements
     ? clampPositive(opts.targetLengthCm, 50, 5, 400) / clampPositive(opts.baseLengthCm, 50, 5, 400)
-    : GARMENT_SIZE_MULTIPLIERS[opts.sizePreset] ?? 1.0;
+    : hasOriginalSize
+      ? 1
+      : GARMENT_SIZE_MULTIPLIERS[opts.sizePreset] ?? 1.0;
 
   const stitchFactor = (newSt / baseSt) * widthFactor;
   const rowFactor = (newRows / baseRows) * lengthFactor;
 
-  const safeRows = rows.length > 0 ? rows : [];
+  const sourceRows =
+    !opts.useCustomMeasurements && originalSizeRows?.length ? originalSizeRows : rows;
+  const safeRows = sourceRows.length > 0 ? sourceRows : [];
   const originalTotalStitches = safeRows.reduce((sum, r) => sum + Math.max(0, r.stitches), 0);
 
   let workingRows: PatternRow[] = safeRows.map((r) => ({ ...r }));
@@ -404,7 +445,33 @@ export function createProjectSnapshot(
     title: project.title,
     subtitle: project.subtitle,
     rows: project.rows.map((r) => ({ ...r })),
+    sizeOptions: project.sizeOptions
+      ? Object.fromEntries(
+          Object.entries(project.sizeOptions).map(([size, rows]) => [
+            size,
+            rows?.map((row) => ({ ...row })),
+          ])
+        ) as Partial<Record<SizePresetKey, PatternRow[]>>
+      : undefined,
     createdAt: new Date().toISOString(),
+  };
+}
+
+export function applyScaledPatternRows(
+  project: CrochetProject,
+  rows: PatternRow[],
+  label: string
+): CrochetProject {
+  return {
+    ...project,
+    rows,
+    sizeOptions: undefined,
+    subtitle: `${project.subtitle.split(' · ')[0]} · ${label}`,
+    currentRow: 1,
+    currentStitch: 0,
+    completedRows: [],
+    totalStitchesLogged: 0,
+    updatedAt: new Date().toISOString(),
   };
 }
 
@@ -420,6 +487,14 @@ export function restoreProjectFromSnapshot(
     hookSize: snapshot.hookSize || current.hookSize,
     yarnWeight: snapshot.yarnWeight || current.yarnWeight,
     rows: restoredRows,
+    sizeOptions: snapshot.sizeOptions
+      ? Object.fromEntries(
+          Object.entries(snapshot.sizeOptions).map(([size, rows]) => [
+            size,
+            rows?.map((row) => ({ ...row })),
+          ])
+        ) as Partial<Record<SizePresetKey, PatternRow[]>>
+      : undefined,
     currentRow: Math.min(Math.max(1, snapshot.currentRow), restoredRows.length),
     currentStitch: Math.max(0, snapshot.currentStitch),
     completedRows: snapshot.completedRows.filter((n) => n >= 1 && n <= restoredRows.length),

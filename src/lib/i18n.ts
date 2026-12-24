@@ -215,6 +215,8 @@ export interface Translations {
     scaleTitle: string;
     scaleSubtitle: string;
     sizePresetLabel: string;
+    sizeExactSource: string;
+    sizeEstimatedSource: string;
     baseGaugeLabel: string;
     newGaugeLabel: string;
     scaleStitchesPer10: string;
@@ -242,10 +244,17 @@ export interface Translations {
     auditStatusFix: string;
     auditScoreLabel: string;
     auditNoIssues: string;
+    auditIssuesSummary: string;
+    correctedChangesLabel: string;
     auditMathTag: string;
     auditAiTag: string;
     auditSuggestionLabel: string;
     auditRowTag: string;
+    saveCorrectedCopyBtn: string;
+    referencePhotoLabel: string;
+    finishedPhotoLabel: string;
+    referenceMediaLoading: string;
+    referenceMediaError: string;
     explainBtn: string;
     explainTitle: string;
     explainLoading: string;
@@ -624,9 +633,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       mediaNoteLabel: 'Уточнение (по желанию)',
       mediaNotePlaceholder: 'Например: адаптировать на размер S, объяснить простыми словами',
       youtubeLabel: 'Ссылка на YouTube-видео или страницу со схемой',
-      youtubePlaceholder: 'https://www.youtube.com/watch?v=...',
+      youtubePlaceholder: 'https://www.youtube.com/watch?v=…',
       textPasteLabel: 'Или вставьте сырой текст / описание схемы',
-      textPastePlaceholder: '1 ряд: 6 сбн в КА (6)\n2 ряд: 6 пр (12)...',
+      textPastePlaceholder: '1 ряд: 6 сбн в КА (6)\n2 ряд: 6 пр (12)…',
       generateCta: 'Создать пошаговый урок',
       generateAndStartCta: 'Создать и начать',
       readyToStartBanner: 'Схема готова — можно сразу начинать вязать с 1-го ряда.',
@@ -649,6 +658,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       scaleTitle: 'Масштабирование под ваш образец и размер',
       scaleSubtitle: 'Сравните плотность исходной схемы с вашим образцом на 10×10 см и выберите нужный размер.',
       sizePresetLabel: 'Размер',
+      sizeExactSource: 'Точные значения размера взяты из исходной схемы.',
+      sizeEstimatedSource: 'В исходной схеме этого размера нет — показана оценка по плотности.',
       baseGaugeLabel: 'Плотность схемы (10 см)',
       newGaugeLabel: 'Ваш образец (10 см)',
       scaleStitchesPer10: 'Петель',
@@ -676,10 +687,17 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       auditStatusFix: 'Нужно исправить',
       auditScoreLabel: 'Надёжность',
       auditNoIssues: 'Противоречий в подсчётах и переходах между рядами не найдено.',
+      auditIssuesSummary: 'Потенциальных ошибок: {count}.',
+      correctedChangesLabel: 'Предлагаемые исправления',
       auditMathTag: 'Математика рядов',
       auditAiTag: 'Проверка AI',
       auditSuggestionLabel: 'Что проверить',
       auditRowTag: 'Ряд',
+      saveCorrectedCopyBtn: 'Сохранить исправленную копию',
+      referencePhotoLabel: 'Фото процесса',
+      finishedPhotoLabel: 'Фото готового изделия',
+      referenceMediaLoading: 'Загружаю изображение…',
+      referenceMediaError: 'Не удалось загрузить исходное изображение в этом браузере.',
       explainBtn: 'Объясни',
       explainTitle: 'Разбор ряда простыми словами',
       explainLoading: 'Разбираю строчку…',
@@ -1057,9 +1075,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       mediaNoteLabel: 'Уточнення (необов’язково)',
       mediaNotePlaceholder: 'Наприклад: адаптувати під розмір S, пояснити просто',
       youtubeLabel: 'Посилання на YouTube-відео або сторінку зі схемою',
-      youtubePlaceholder: 'https://www.youtube.com/watch?v=...',
+      youtubePlaceholder: 'https://www.youtube.com/watch?v=…',
       textPasteLabel: 'Або вставте текст / опис схеми',
-      textPastePlaceholder: '1 ряд: 6 ст б/н у Кільце (6)\n2 ряд: 6 пр (12)...',
+      textPastePlaceholder: '1 ряд: 6 ст б/н у Кільце (6)\n2 ряд: 6 пр (12)…',
       generateCta: 'Створити покроковий урок',
       generateAndStartCta: 'Створити й почати',
       readyToStartBanner: 'Схема готова — можна одразу починати в’язати з 1-го ряду.',
@@ -1082,6 +1100,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       scaleTitle: 'Масштабування під ваш зразок і розмір',
       scaleSubtitle: 'Порівняйте щільність вихідної схеми зі своїм зразком 10×10 см і виберіть потрібний розмір.',
       sizePresetLabel: 'Розмір',
+      sizeExactSource: 'Точні значення розміру взято з вихідної схеми.',
+      sizeEstimatedSource: 'У вихідній схемі немає цього розміру — показано оцінку за щільністю.',
       baseGaugeLabel: 'Щільність схеми (10 см)',
       newGaugeLabel: 'Ваш зразок (10 см)',
       scaleStitchesPer10: 'Петель',
@@ -1109,10 +1129,17 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       auditStatusFix: 'Потрібно виправити',
       auditScoreLabel: 'Надійність',
       auditNoIssues: 'Суперечностей у підрахунках і переходах між рядами не знайдено.',
+      auditIssuesSummary: 'Потенційних помилок: {count}.',
+      correctedChangesLabel: 'Запропоновані виправлення',
       auditMathTag: 'Математика рядів',
       auditAiTag: 'Перевірка AI',
       auditSuggestionLabel: 'Що перевірити',
       auditRowTag: 'Ряд',
+      saveCorrectedCopyBtn: 'Зберегти виправлену копію',
+      referencePhotoLabel: 'Фото процесу',
+      finishedPhotoLabel: 'Фото готового виробу',
+      referenceMediaLoading: 'Завантажую зображення…',
+      referenceMediaError: 'Не вдалося завантажити вихідне зображення в цьому браузері.',
       explainBtn: 'Поясни',
       explainTitle: 'Розбір ряду простими словами',
       explainLoading: 'Розбираю рядок…',
@@ -1480,9 +1507,9 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       mediaNoteLabel: 'Extra notes (optional)',
       mediaNotePlaceholder: 'e.g., simplify abbreviations, keep rows short for beginners',
       youtubeLabel: 'YouTube video URL or pattern web link',
-      youtubePlaceholder: 'https://www.youtube.com/watch?v=...',
+      youtubePlaceholder: 'https://www.youtube.com/watch?v=…',
       textPasteLabel: 'Or paste raw pattern text',
-      textPastePlaceholder: 'R1: 6 sc in magic ring (6)\nR2: inc around (12)...',
+      textPastePlaceholder: 'R1: 6 sc in magic ring (6)\nR2: inc around (12)…',
       generateCta: 'Build Step-by-Step Tutorial',
       generateAndStartCta: 'Build & Start',
       readyToStartBanner: 'Pattern ready — jump right into Row 1 with voice tracking.',
@@ -1505,6 +1532,8 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       scaleTitle: 'Multi-Size & Gauge Scaler',
       scaleSubtitle: 'Compare the original gauge with your 10×10 cm swatch and pick a target size.',
       sizePresetLabel: 'Size',
+      sizeExactSource: 'Exact size values are taken from the imported pattern.',
+      sizeEstimatedSource: 'This size is not in the original pattern; the preview is a gauge-based estimate.',
       baseGaugeLabel: 'Pattern gauge (10 cm)',
       newGaugeLabel: 'Your swatch (10 cm)',
       scaleStitchesPer10: 'Stitches',
@@ -1532,10 +1561,17 @@ export const TRANSLATIONS: Record<Language, Translations> = {
       auditStatusFix: 'Needs Fix',
       auditScoreLabel: 'Confidence',
       auditNoIssues: 'No stitch count or row-transition contradictions found.',
+      auditIssuesSummary: 'Potential issues found: {count}.',
+      correctedChangesLabel: 'Proposed Corrections',
       auditMathTag: 'Row Math',
       auditAiTag: 'AI Review',
       auditSuggestionLabel: 'Suggested check',
       auditRowTag: 'Row',
+      saveCorrectedCopyBtn: 'Save Corrected Copy',
+      referencePhotoLabel: 'Process Reference',
+      finishedPhotoLabel: 'Finished Product Photo',
+      referenceMediaLoading: 'Loading reference…',
+      referenceMediaError: 'Could not load the original reference in this browser.',
       explainBtn: 'Explain',
       explainTitle: 'Plain-Language Row Breakdown',
       explainLoading: 'Breaking down this line…',

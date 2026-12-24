@@ -20,8 +20,10 @@ import {
   Youtube,
 } from 'lucide-react';
 import { SPEECH_LOCALES, type Translations } from '../lib/i18n';
+import { applyScaledPatternRows } from '../lib/patternIntelligence';
 import { renumberPatternRows } from '../lib/patternTools';
 import { inferYarnWeightFromText } from '../lib/yarnEstimator';
+import { savePatternSourceMedia } from '../lib/storageService';
 import type {
   CrochetProject,
   Language,
@@ -29,6 +31,7 @@ import type {
   ProjectSnapshot,
   ProjectSnapshotEvent,
   RowExplanation,
+  SizePresetKey,
   YarnWeightKey,
 } from '../types/hooksync';
 import { YarnEstimatorView } from './YarnEstimatorView';
@@ -37,10 +40,12 @@ import { PatternScalerPanel } from './PatternScalerPanel';
 import { PatternAuditPanel } from './PatternAuditPanel';
 import { ProjectJournalPanel } from './ProjectJournalPanel';
 import { CustomLineExplainer, RowExplanationCard } from './RowExplainerPanel';
+import { PatternReferenceMedia } from './PatternReferenceMedia';
 
 interface PatternsViewProps {
   t: Translations;
   lang: Language;
+  mediaOwnerId: string | null;
   projects: CrochetProject[];
   snapshots: ProjectSnapshot[];
   onAddProject: (project: CrochetProject) => void;
@@ -64,10 +69,60 @@ interface PatternsViewProps {
 }
 
 type StudioTab = 'library' | 'idea' | 'media' | 'youtube' | 'estimator';
+const SIZE_PRESETS: SizePresetKey[] = ['xs', 's', 'm', 'l', 'xl'];
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeGeneratedRows(rawRows: unknown): PatternRow[] {
+  if (!Array.isArray(rawRows) || rawRows.length === 0) {
+    throw new Error('The imported pattern did not include any rows.');
+  }
+  const seenRowNumbers = new Set<number>();
+  return rawRows.map((rawRow, index) => {
+    if (!isRecord(rawRow)) throw new Error('The imported pattern contains an invalid row.');
+    const rowNumber = rawRow.rowNumber;
+    const stitches = rawRow.stitches;
+    if (
+      typeof rowNumber !== 'number' ||
+      !Number.isInteger(rowNumber) ||
+      Number(rowNumber) < 1 ||
+      typeof stitches !== 'number' ||
+      !Number.isInteger(stitches) ||
+      Number(stitches) < 1 ||
+      typeof rawRow.instruction !== 'string' ||
+      !rawRow.instruction.trim() ||
+      seenRowNumbers.has(Number(rowNumber))
+    ) {
+      throw new Error(`The imported pattern contains invalid data in row ${index + 1}.`);
+    }
+    seenRowNumbers.add(Number(rowNumber));
+    return {
+      rowNumber: Number(rowNumber),
+      stitches: Number(stitches),
+      instruction: rawRow.instruction,
+      recoveryTip: typeof rawRow.recoveryTip === 'string' ? rawRow.recoveryTip : '',
+      ...(typeof rawRow.abbreviationHint === 'string'
+        ? { abbreviationHint: rawRow.abbreviationHint }
+        : {}),
+      ...(typeof rawRow.referencePage === 'number' &&
+      Number.isInteger(rawRow.referencePage) &&
+      rawRow.referencePage > 0
+        ? { referencePage: Number(rawRow.referencePage) }
+        : {}),
+      ...(rawRow.referencePhoto === true ? { referencePhoto: true } : {}),
+      ...(typeof rawRow.referenceCaption === 'string' && rawRow.referenceCaption.trim()
+        ? { referenceCaption: rawRow.referenceCaption.slice(0, 200) }
+        : {}),
+    };
+  });
+}
 
 export const PatternsView: React.FC<PatternsViewProps> = ({
   t,
   lang,
+  mediaOwnerId,
   projects,
   snapshots,
   onAddProject,
@@ -194,13 +249,31 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      const data = await resp.json();
+      const data: unknown = await resp.json();
       if (!resp.ok) {
-        setErrorMsg(data.error || t.common.errorGeneric);
+        setErrorMsg(isRecord(data) && typeof data.error === 'string' ? data.error : t.common.errorGeneric);
         return;
+      }
+      if (!isRecord(data) || !isRecord(data.pattern)) {
+        throw new Error('The pattern service returned an invalid response.');
+      }
+      const pattern = data.pattern;
+      const rows = normalizeGeneratedRows(pattern.rows);
+      const sizeOptions: Partial<Record<SizePresetKey, PatternRow[]>> = {};
+      if (Array.isArray(pattern.sizeOptions)) {
+        for (const option of pattern.sizeOptions) {
+          if (!isRecord(option) || typeof option.size !== 'string') {
+            throw new Error('The imported pattern contains an invalid size option.');
+          }
+          const size = SIZE_PRESETS.find((candidate) => candidate === option.size);
+          if (!size) throw new Error('The imported pattern contains an unsupported size option.');
+          if (sizeOptions[size]) throw new Error(`The imported pattern contains duplicate ${size.toUpperCase()} sizes.`);
+          sizeOptions[size] = normalizeGeneratedRows(option.rows);
+        }
       }
 
       const now = new Date().toISOString();
+      const projectId = `pat-${Date.now()}`;
       const sourceType: CrochetProject['sourceType'] =
         mode === 'idea'
           ? 'ai-idea'
@@ -213,23 +286,41 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
           : 'text';
 
       const newProject: CrochetProject = {
-        id: `pat-${Date.now()}`,
-        title: data.pattern.title,
-        subtitle: data.pattern.subtitle,
-        skillLevel: data.pattern.skillLevel || skillLevel,
-        hookSize: data.pattern.hookSize || hookSize,
-        yarnWeight: data.pattern.yarnWeight || yarnWeight,
+        id: projectId,
+        title: String(pattern.title || 'Imported pattern'),
+        subtitle: String(pattern.subtitle || ''),
+        skillLevel: pattern.skillLevel === 'intermediate' || pattern.skillLevel === 'advanced'
+          ? pattern.skillLevel
+          : skillLevel,
+        hookSize: typeof pattern.hookSize === 'string' ? pattern.hookSize : hookSize,
+        yarnWeight: typeof pattern.yarnWeight === 'string' ? pattern.yarnWeight : yarnWeight,
+        ...(mode === 'media'
+          ? { sourceMediaKey: projectId, sourceMediaMimeType: mediaMimeType }
+          : {}),
+        ...(pattern.sourceImageIsFinishedProduct === true
+          ? { sourceImageIsFinishedProduct: true }
+          : {}),
+        ...(typeof pattern.finishedProductPage === 'number' &&
+        Number.isInteger(pattern.finishedProductPage) &&
+        pattern.finishedProductPage > 0
+          ? { finishedProductPage: pattern.finishedProductPage }
+          : {}),
+        ...(Object.keys(sizeOptions).length > 0 ? { sizeOptions } : {}),
         sourceType,
-        sourceUrl: youtubeUrl.trim() || undefined,
-        materials: data.pattern.materials || [],
-        glossary: data.pattern.glossary || [],
-        rows: (data.pattern.rows || []).map((r: any, idx: number) => ({
-          rowNumber: Number(r.rowNumber || idx + 1),
-          stitches: Math.max(1, Number(r.stitches || 1)),
-          instruction: String(r.instruction || ''),
-          recoveryTip: String(r.recoveryTip || ''),
-          abbreviationHint: r.abbreviationHint,
-        })),
+        sourceUrl: mode === 'youtube' && youtubeUrl.trim() ? youtubeUrl.trim() : undefined,
+        materials: Array.isArray(pattern.materials)
+          ? pattern.materials.filter((item): item is string => typeof item === 'string')
+          : [],
+        glossary: Array.isArray(pattern.glossary)
+          ? pattern.glossary.filter(isRecord).flatMap((item) =>
+              typeof item.abbr === 'string' &&
+              typeof item.name === 'string' &&
+              typeof item.description === 'string'
+                ? [{ abbr: item.abbr, name: item.name, description: item.description }]
+                : []
+            )
+          : [],
+        rows,
         currentRow: 1,
         currentStitch: 0,
         completedRows: [],
@@ -239,6 +330,10 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
         updatedAt: now,
       };
 
+      if (mode === 'media') {
+        if (!newProject.sourceMediaKey) throw new Error('The imported source file is missing its local reference.');
+        await savePatternSourceMedia(newProject.sourceMediaKey, mediaBase64, mediaMimeType);
+      }
       onAddProject(newProject);
       setIdeaText('');
       setMediaBase64('');
@@ -255,8 +350,8 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
         setTutorialId(newProject.id);
         setTab('library');
       }
-    } catch {
-      setErrorMsg(t.common.errorGeneric);
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : t.common.errorGeneric);
     } finally {
       setGenerating(false);
     }
@@ -572,6 +667,26 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
               lang={lang}
               project={tutorialProject}
               onClose={() => setShowAudit(false)}
+              onSaveCorrectedCopy={(correctedRows) => {
+                const now = new Date().toISOString();
+                const copy: CrochetProject = {
+                  ...tutorialProject,
+                  id: `pat-corrected-${Date.now()}`,
+                  title: `${tutorialProject.title} — corrected`,
+                  rows: correctedRows,
+                  currentRow: 1,
+                  currentStitch: 0,
+                  completedRows: [],
+                  totalStitchesLogged: 0,
+                  rescuesCount: 0,
+                  createdAt: now,
+                  updatedAt: now,
+                };
+                onAddProject(copy);
+                setTutorialId(copy.id);
+                setJustCreatedId(copy.id);
+                setShowAudit(false);
+              }}
             />
           )}
 
@@ -581,17 +696,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
               project={tutorialProject}
               onClose={() => setShowScaler(false)}
               onApplyRows={(scaledRows, label) => {
-                onUpdateProject(
-                  {
-                    ...tutorialProject,
-                    rows: scaledRows,
-                    subtitle: `${tutorialProject.subtitle.split(' · ')[0]} · ${label}`,
-                    currentRow: Math.min(tutorialProject.currentRow, scaledRows.length),
-                    completedRows: tutorialProject.completedRows.filter((n) => n <= scaledRows.length),
-                    updatedAt: new Date().toISOString(),
-                  },
-                  'scaled'
-                );
+                onUpdateProject(applyScaledPatternRows(tutorialProject, scaledRows, label), 'scaled');
                 setShowScaler(false);
               }}
               onSaveCopy={(copyTitle, scaledRows) => {
@@ -601,6 +706,7 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
                   id: `pat-scaled-${Date.now()}`,
                   title: copyTitle,
                   rows: scaledRows,
+                  sizeOptions: undefined,
                   currentRow: 1,
                   currentStitch: 0,
                   completedRows: [],
@@ -615,6 +721,39 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
                 setShowScaler(false);
               }}
             />
+          )}
+
+          {(tutorialProject.imageUrl ||
+            (tutorialProject.sourceMediaKey &&
+              ((tutorialProject.sourceMediaMimeType?.startsWith('image/') &&
+                tutorialProject.sourceImageIsFinishedProduct) ||
+                (tutorialProject.sourceMediaMimeType === 'application/pdf' &&
+                  tutorialProject.finishedProductPage)))) && (
+            <section aria-label={t.patterns.finishedPhotoLabel} className="max-w-2xl space-y-2">
+              <h2 className="font-mono text-[11px] font-bold uppercase tracking-[0.06em] text-[#F5F3F7]/70">
+                {t.patterns.finishedPhotoLabel}
+              </h2>
+              {tutorialProject.imageUrl ? (
+                <img
+                  src={tutorialProject.imageUrl}
+                  alt={t.patterns.finishedPhotoLabel}
+                  width="1200"
+                  height="900"
+                  fetchPriority="high"
+                  className="max-h-[480px] w-full rounded-[6px] border border-white/[0.1] object-contain"
+                />
+              ) : tutorialProject.sourceMediaKey && tutorialProject.sourceMediaMimeType ? (
+                <PatternReferenceMedia
+                  mediaKey={tutorialProject.sourceMediaKey}
+                  ownerId={mediaOwnerId}
+                  mimeType={tutorialProject.sourceMediaMimeType}
+                  page={tutorialProject.finishedProductPage}
+                  caption={t.patterns.finishedPhotoLabel}
+                  loadingLabel={t.patterns.referenceMediaLoading}
+                  loadErrorLabel={t.patterns.referenceMediaError}
+                />
+              ) : null}
+            </section>
           )}
 
           {showJournal && !editing && (
@@ -810,6 +949,21 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
                         <p className="text-[15px] text-[#F5F3F7] leading-relaxed">
                           {row.instruction}
                         </p>
+                        {tutorialProject.sourceMediaKey &&
+                          tutorialProject.sourceMediaMimeType &&
+                          (row.referencePage ||
+                            (row.referencePhoto &&
+                              tutorialProject.sourceMediaMimeType.startsWith('image/'))) && (
+                            <PatternReferenceMedia
+                              mediaKey={tutorialProject.sourceMediaKey}
+                              ownerId={mediaOwnerId}
+                              mimeType={tutorialProject.sourceMediaMimeType}
+                              page={row.referencePage}
+                              caption={row.referenceCaption || t.patterns.referencePhotoLabel}
+                              loadingLabel={t.patterns.referenceMediaLoading}
+                              loadErrorLabel={t.patterns.referenceMediaError}
+                            />
+                          )}
                         <p className="text-xs text-[#F5F3F7]/65 leading-relaxed">
                           <span className="font-mono font-bold text-[#FF2E93]">
                             {t.tracker.recoveryTipLabel}:{' '}
@@ -944,6 +1098,9 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
                     <img
                       src={p.imageUrl}
                       alt={p.title}
+                      width="1200"
+                      height="900"
+                      loading="lazy"
                       referrerPolicy="no-referrer"
                       onError={() =>
                         setFailedImages((prev) => ({ ...prev, [p.id]: true }))
@@ -1017,6 +1174,8 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
               </span>
               <textarea
                 rows={4}
+                name="patternIdea"
+                autoComplete="off"
                 value={ideaText}
                 onChange={(e) => setIdeaText(e.target.value)}
                 placeholder={t.patterns.ideaPlaceholder}
@@ -1036,6 +1195,8 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
               <input
                 ref={fileInputRef}
                 type="file"
+                name="sourceMedia"
+                aria-label={t.patterns.mediaLabel}
                 accept="image/*,application/pdf"
                 onChange={handleMediaFile}
                 className="hidden"
@@ -1056,6 +1217,8 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
                 </span>
                 <input
                   type="text"
+                  name="mediaNote"
+                  autoComplete="off"
                   value={mediaNote}
                   onChange={(e) => setMediaNote(e.target.value)}
                   placeholder={t.patterns.mediaNotePlaceholder}
@@ -1074,6 +1237,8 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
                 </span>
                 <input
                   type="url"
+                  name="youtubeUrl"
+                  autoComplete="off"
                   value={youtubeUrl}
                   onChange={(e) => setYoutubeUrl(e.target.value)}
                   placeholder={t.patterns.youtubePlaceholder}
@@ -1086,6 +1251,8 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
                 </span>
                 <textarea
                   rows={5}
+                  name="patternText"
+                  autoComplete="off"
                   value={rawText}
                   onChange={(e) => setRawText(e.target.value)}
                   placeholder={t.patterns.textPastePlaceholder}
@@ -1102,6 +1269,8 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
               </span>
               <div className="relative flex items-center">
                 <select
+                  name="skillLevel"
+                  autoComplete="off"
                   value={skillLevel}
                   onChange={(e) => setSkillLevel(e.target.value as 'beginner' | 'intermediate' | 'advanced')}
                   className="appearance-none w-full min-h-[40px] rounded-[4px] border border-white/[0.08] bg-[#1A1824] pl-3 pr-8 text-sm text-white focus:border-[#FF2E93] outline-none cursor-pointer"
@@ -1130,6 +1299,8 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
               </span>
               <input
                 type="text"
+                name="hookSize"
+                autoComplete="off"
                 value={hookSize}
                 onChange={(e) => setHookSize(e.target.value)}
                 className="w-full min-h-[40px] rounded-[4px] border border-white/[0.08] bg-[#1A1824] px-3 text-sm font-mono text-white focus:border-[#FF2E93] outline-none"
@@ -1141,6 +1312,8 @@ export const PatternsView: React.FC<PatternsViewProps> = ({
               </span>
               <input
                 type="text"
+                name="yarnWeight"
+                autoComplete="off"
                 value={yarnWeight}
                 onChange={(e) => setYarnWeight(e.target.value)}
                 className="w-full min-h-[40px] rounded-[4px] border border-white/[0.08] bg-[#1A1824] px-3 text-sm text-white focus:border-[#FF2E93] outline-none"

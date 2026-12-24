@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  applyScaledPatternRows,
+  applyPatternCorrections,
   auditPatternMath,
   computeGarmentMaterials,
   createProjectSnapshot,
@@ -39,6 +41,22 @@ test('auditPatternMath passes clean shaping patterns and catches mismatches & si
   assert.ok(flawed.issues.some((i) => i.category === 'shaping-jump' && i.rowNumber === 2));
   assert.ok(flawed.issues.some((i) => i.category === 'sequence' && i.rowNumber === 4));
   assert.ok(flawed.issues.some((i) => i.category === 'missing-info' && i.rowNumber === 4));
+});
+
+test('applyPatternCorrections updates only proposed rows and rejects invalid proposals', () => {
+  const corrected = applyPatternCorrections(baseRows, [
+    { rowNumber: 2, stitches: 17, instruction: '(1 sc, inc) × 5 + 2 sc (17)' },
+  ]);
+  assert.equal(corrected[0].stitches, baseRows[0].stitches);
+  assert.equal(corrected[1].stitches, 17);
+  assert.equal(corrected[1].instruction, '(1 sc, inc) × 5 + 2 sc (17)');
+  assert.throws(
+    () =>
+      applyPatternCorrections(baseRows, [
+        { rowNumber: 9, stitches: 17, instruction: '17 sc' },
+      ]),
+    /row that does not exist/
+  );
 });
 
 test('computeGarmentMaterials adds garment-specific notions for tote, cardigan, and beanie', () => {
@@ -80,6 +98,66 @@ test('scalePatternWithMeasurements uses custom dimensions, adjusts shaping, and 
   assert.ok(scaled.warnings.some((w) => w.code === 'aspect-drift'));
 });
 
+test('scalePatternWithMeasurements uses exact imported size rows instead of size multipliers', () => {
+  const exactLargeRows: PatternRow[] = [
+    { rowNumber: 1, stitches: 24, instruction: '24 sc', recoveryTip: '' },
+    { rowNumber: 2, stitches: 30, instruction: '30 sc', recoveryTip: '' },
+  ];
+  const scaled = scalePatternWithMeasurements(
+    baseRows,
+    {
+      baseStitchesPer10cm: 16,
+      baseRowsPer10cm: 18,
+      newStitchesPer10cm: 16,
+      newRowsPer10cm: 18,
+      sizePreset: 'l',
+      useCustomMeasurements: false,
+      baseWidthCm: 50,
+      targetWidthCm: 54,
+      baseLengthCm: 24,
+      targetLengthCm: 24,
+      scaleRowCount: false,
+    },
+    'st',
+    exactLargeRows
+  );
+
+  assert.deepEqual(scaled.rows.map((row) => row.stitches), [24, 30]);
+  assert.equal(scaled.originalRowCount, 2);
+  assert.equal(scaled.stitchFactor, 1);
+});
+
+test('applyScaledPatternRows resets tracking and removes stale imported size options', () => {
+  const project: CrochetProject = {
+    id: 'p-size',
+    title: 'Sized project',
+    subtitle: 'Imported · M',
+    skillLevel: 'beginner',
+    hookSize: '5.0 mm',
+    yarnWeight: 'Worsted',
+    sourceType: 'pdf',
+    materials: [],
+    glossary: [],
+    rows: baseRows,
+    sizeOptions: { l: baseRows },
+    currentRow: 3,
+    currentStitch: 7,
+    completedRows: [1, 2],
+    totalStitchesLogged: 31,
+    rescuesCount: 1,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z',
+  };
+
+  const scaled = applyScaledPatternRows(project, baseRows.slice(0, 2), 'L');
+  assert.equal(scaled.currentRow, 1);
+  assert.equal(scaled.currentStitch, 0);
+  assert.deepEqual(scaled.completedRows, []);
+  assert.equal(scaled.totalStitchesLogged, 0);
+  assert.equal(scaled.sizeOptions, undefined);
+  assert.equal(scaled.subtitle, 'Imported · L');
+});
+
 test('createProjectSnapshot and restoreProjectFromSnapshot preserve and revert state safely', () => {
   const project: CrochetProject = {
     id: 'p1',
@@ -92,6 +170,7 @@ test('createProjectSnapshot and restoreProjectFromSnapshot preserve and revert s
     materials: [],
     glossary: [],
     rows: baseRows,
+    sizeOptions: { l: [{ rowNumber: 1, stitches: 24, instruction: '24 sc', recoveryTip: '' }] },
     currentRow: 2,
     currentStitch: 7,
     completedRows: [1],
@@ -115,6 +194,7 @@ test('createProjectSnapshot and restoreProjectFromSnapshot preserve and revert s
     currentStitch: 10,
     completedRows: [1, 2],
     rows: [...baseRows, { rowNumber: 4, stitches: 18, instruction: '18 sc', recoveryTip: '' }],
+    sizeOptions: undefined,
   };
 
   const restored = restoreProjectFromSnapshot(mutated, snap);
@@ -124,4 +204,5 @@ test('createProjectSnapshot and restoreProjectFromSnapshot preserve and revert s
   assert.equal(restored.currentStitch, 7);
   assert.deepEqual(restored.completedRows, [1]);
   assert.equal(restored.rows.length, 3);
+  assert.deepEqual(restored.sizeOptions, project.sizeOptions);
 });
