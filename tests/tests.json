@@ -1,0 +1,133 @@
+[
+  {
+    "name": "Count, correct and continue a row",
+    "sanity": true,
+    "viewport": "desktop",
+    "covers": [
+      "manual stitch counter",
+      "reset confirmation",
+      "row navigation",
+      "durable local progress",
+      "step guide",
+      "reading and hands-free settings",
+      "English, Ukrainian and Russian UI with persistent language selector"
+    ],
+    "description": "Verify row changes and counts stay in sync across views and reload.",
+    "steps": [
+      "On the current project click Next row and note its new row number.",
+      "Click Add stitch twice and Subtract stitch once. Reload the page.",
+      "Confirm the new row and one stitch. Click Reset stitches, cancel, then confirm it on a second attempt.",
+      "Choose Continue project, open All rows to inspect the instructions, then open Hands-free mode to check calibration and voice controls. Expand Customize voice commands, enter move ahead for Next row, close and reopen the panel to confirm the custom phrase persists without granting microphone access.",
+      "Use the header language selector to switch to Українська, then Русский, then English. Check the same project and its row each time."
+    ],
+    "expected": "One stitch survives reload, cancel preserves it, and reset sets it to zero. The guide and counter show the same row and the hands-free panel offers hook calibration, voice commands and reading controls. The interface switches languages and the row stays the same."
+  },
+  {
+    "name": "Manage a project and explore patterns",
+    "viewport": "mobile",
+    "covers": [
+      "new project form validation",
+      "save and edit a project",
+      "finish project",
+      "delete confirmation",
+      "pattern library and search",
+      "profile settings"
+    ],
+    "description": "Verify a custom project from blank form to completion and deletion.",
+    "steps": [
+      "Open New project and choose Blank project. Click Create project without a name and check the validation.",
+      "Name it Winter test and set Number of rows to 1, then create. Use Edit row to change its instruction to Work six stitches and save.",
+      "Click Finish project and go to My projects, search for Winter test, and delete it using confirmation. Reload and check My projects.",
+      "Visit Patterns and search for Sunflower Coaster. Open its preview and start a project. Open Settings, change the display name to Mina and choose Done."
+    ],
+    "expected": "The empty name is blocked, the changed instruction appears, the project is completed then absent after confirmed deletion. The coaster guide opens at row one and the avatar shows M."
+  },
+  {
+    "name": "Create a custom guide and reuse it",
+    "viewport": "desktop",
+    "covers": [
+      "POST /api/assist generation",
+      "review draft",
+      "save pattern",
+      "reopen and delete library entry",
+      "private local storage",
+      "pattern preview",
+      "AI stitch audit and suggested repairs",
+      "save a corrected pattern",
+      "load original size columns",
+      "PDF and photo input validation"
+    ],
+    "description": "Turn a simple original design prompt into a reusable row guide.",
+    "steps": [
+      "Open Generate pattern. Enter Make a two-row practice swatch with 8 single crochet stitches per row in worsted cotton. Submit.",
+      "Check the generated steps, rename the pattern Eight stitch practice and click Save & start.",
+      "Reload, open Patterns, search for Eight stitch practice, and open it. Close the preview and delete the saved pattern with confirmation.",
+      "Open Import pattern, choose Text and enter the following as three separate lines: Sizes: S (M, L) / Row 1: work 6 (8, 10) single crochet. / Row 2: Work one sc in every stitch, turn. (9 sts). Select M in Original size, then Create guide.",
+      "Verify eight stitches in the first row. Click Run AI check and review the change to nine in row two. Apply the repair to eight. Save pattern. Reload and open the saved pattern in Patterns."
+    ],
+    "expected": "The AI returns usable instructions. The named guide opens, remains available in Patterns after reload, and disappears from Patterns after deletion. The imported M values are used. The saved pattern has two rows of eight after the accepted fix.",
+    "setup": [
+      "Sign in with the app password on the hosted site and verify the shared Entrim connection in Settings."
+    ]
+  },
+  {
+    "name": "Create a timestamped guide from a YouTube link",
+    "viewport": "mobile",
+    "covers": [
+      "POST /api/assist pattern import",
+      "file and image import guardrail",
+      "PDF and text input choices",
+      "YouTube link validation",
+      "transcript conversion",
+      "video source link",
+      "POST /api/captions video subtitle lookup and fallback",
+      "SRT or VTT file control",
+      "review before starting",
+      "automatic retrieval from a tutorial URL with no transcript or subtitle file",
+      "timed captions during temporary AI outages"
+    ],
+    "description": "Verify the automatic caption path on a real crochet tutorial, then recover from missing captions.",
+    "steps": [
+      "Open Import pattern. Try Create guide without a file and verify that it requests a file. Check that Text offers a pattern text field.",
+      "Select YouTube and enter https://youtu.be/dV83s-0RrG4 without supplying text or a file. Choose Create guide. Review the coaster steps and select Keep original if a repair is offered.",
+      "Choose Save & start. Check the instructions, advance a row and check that Open YouTube tutorial links back to that video with a timestamp.",
+      "Return to Workspace and reopen Import pattern, YouTube. Test an invalid URL and then https://youtu.be/abcdefghijk. Choose Create guide and check that manual subtitle options open after a missing track.",
+      "Paste this transcript in the opened field and choose Create guide again. 00:01 Chain 7. Row 1: work 6 single crochet from the second chain, turn. 00:12 Row 2: chain 1, single crochet in each stitch, fasten off."
+    ],
+    "expected": "The public tutorial link alone creates a saved multi-step coaster guide with a timestamped video link. Invalid URLs and missing tracks never generate from the description. The supplied transcript can still produce two six-stitch rows. During AI outages a caption guide and Retry AI pattern action are available, with no guessed stitch totals.",
+    "setup": [
+      "Sign in with the app password on the hosted site and verify the shared Entrim connection in Settings."
+    ]
+  },
+  {
+    "name": "Check a photo with a failed first request",
+    "viewport": "desktop",
+    "covers": [
+      "POST /api/assist vision failure",
+      "photo upload and replacement",
+      "camera entry",
+      "retry and repair guidance",
+      "creative alternative"
+    ],
+    "description": "Verify the photo remains available to retry an interrupted analysis.",
+    "qa_faults": [
+      {
+        "method": "POST",
+        "path": "/api/assist",
+        "status": 503,
+        "body_json": {
+          "error": "temporary"
+        }
+      }
+    ],
+    "steps": [
+      "Open Stitch rescue and verify the Take a photo option. Choose Upload a photo and attach a small valid JPEG or PNG using the file picker.",
+      "Remove the image, attach it again, add a note that an edge looks uneven and choose Analyze photo.",
+      "Check the failure message and that the preview and note are retained. Retry Analyze photo."
+    ],
+    "expected": "A failed call leaves the input and retry action available. When the retry succeeds, the view explains what to verify before unraveling, offers repair steps or requests a clearer view, and includes an intentional variation section.",
+    "setup": [
+      "Sign in with the app password on the hosted site and verify the shared Entrim connection in Settings."
+    ]
+  }
+]

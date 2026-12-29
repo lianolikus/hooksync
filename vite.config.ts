@@ -1,120 +1,56 @@
-import tailwindcss from '@tailwindcss/vite';
+import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
-import fs from 'fs';
-import path from 'path';
-import {defineConfig} from 'vite';
-import {VitePWA} from 'vite-plugin-pwa';
+import { Readable } from 'node:stream';
+import { handleApi } from './backend/index.ts';
 
-export default defineConfig(() => {
-  return {
-    plugins: [
-      react(),
-      tailwindcss(),
-      VitePWA({
-        registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png'],
-        manifest: {
-          id: '/',
-          name: 'HookSync — AI Crochet Studio',
-          short_name: 'HookSync',
-          description: 'AI crochet rescue assistant, hands-free sound-activated stitch counter, and pattern studio.',
-          theme_color: '#0F0E13',
-          background_color: '#0F0E13',
-          display: 'standalone',
-          start_url: '/',
-          scope: '/',
-          icons: [
-            {
-              src: '/pwa-192x192.png',
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: '/pwa-maskable-512x512.png',
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-          ],
-        },
-        workbox: {
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,jpg}'],
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {statuses: [0, 200]},
-              },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'gstatic-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {statuses: [0, 200]},
-              },
-            },
-          ],
-        },
-        devOptions: {
-          enabled: true,
-          type: 'module',
-        },
-      }),
-      // Copies src/assets into dist/ so root-relative URLs like
-      // "/src/assets/images/..." (e.g. generate_image output) still resolve
-      // in production builds. Do not remove.
-      {
-        name: 'copy-unbundled-src-assets',
-        apply: 'build',
-        closeBundle(error?: Error): void {
-          if (error) {
-            return;
-          }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
-          const distAssets = path.resolve(distDir, 'src/assets');
-          if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
-            fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
-          }
-        },
-      },
-    ],
-    // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
-    // with HMR disabled cannot split React across mismatched .vite/deps hashes.
-    optimizeDeps: {
-      include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
-    },
-    resolve: {
-      dedupe: ['react', 'react-dom'],
-      alias: {
-        '@': path.resolve(__dirname, '.'),
-      },
-    },
-    server: {
-      // HMR is disabled in AI Studio via DISABLE_HMR env var.
-      // Do not modify—file watching is disabled to prevent flickering during agent edits.
-      hmr: process.env.DISABLE_HMR !== 'true',
-      // Disable file watching when DISABLE_HMR is true to save CPU during agent edits.
-      watch: process.env.DISABLE_HMR === 'true' ? null : {},
-    },
+// Local dev and preview only. In production the Vercel functions call handleApi
+// with process.env, and identity comes only from the signed session cookie.
+function localApi(server) {
+  // Vite only exposes VITE_* variables to the browser. Never use that prefix for these values.
+  const loaded = loadEnv(server.config.mode, server.config.root, 'HOOKYARN_');
+  const env = {
+    SUBTEXT_API_KEY: loadEnv(server.config.mode, server.config.root, 'SUBTEXT_').SUBTEXT_API_KEY,
+    HOOKYARN_VAULT_KEY: loaded.HOOKYARN_VAULT_KEY,
+    HOOKYARN_BASE_URL: loaded.HOOKYARN_BASE_URL,
+    HOOKYARN_MODEL_ID: loaded.HOOKYARN_MODEL_ID,
+    HOOKYARN_SESSION_SECRET: loaded.HOOKYARN_SESSION_SECRET,
+    HOOKYARN_APP_PASSWORD: loaded.HOOKYARN_APP_PASSWORD,
+    // With no password configured locally, keep `npm run dev` usable by trusting
+    // the local request only. Deployed functions never set this variable.
+    HOOKYARN_DEV_USER:
+      loaded.HOOKYARN_SESSION_SECRET && loaded.HOOKYARN_APP_PASSWORD ? '' : 'local',
   };
+  server.middlewares.use(async (req, res, next) => {
+    if (!req.url?.startsWith('/api/')) return next();
+    try {
+      const r = new Request('http://' + req.headers.host + req.url, {
+        method: req.method, headers: new Headers(req.headers),
+        ...(req.method === 'POST' ? { body: Readable.toWeb(req), duplex: 'half' } : {}),
+      });
+      const out = await handleApi(r, env);
+      res.writeHead(out.status, Object.fromEntries(out.headers));
+      res.end(Buffer.from(await out.arrayBuffer()));
+    } catch {
+      res.writeHead(500);
+      res.end();
+    }
+  });
+}
+const api = {
+  name: 'hookyarn-local-api',
+  configureServer: localApi,
+  configurePreviewServer: localApi,
+};
+export default defineConfig({
+  plugins: [react(), api],
+  server: {
+    host: '127.0.0.1',
+    allowedHosts: ['terminal.local'],
+    fs: { deny: ['.env', '.env.*', '.dev.vars*', '*.{crt,pem}', '**/.git/**', '**/.sites-runtime/**'] },
+  },
+  base: '/',
+  build: {
+    outDir: 'dist/client',
+    target: ['chrome87', 'edge88', 'firefox78', 'safari14'],
+  },
 });

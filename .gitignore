@@ -1,8 +1,12 @@
 node_modules/
-build/
 dist/
-coverage/
-.DS_Store
-*.log
-.env*
+.env
+.env.*
 !.env.example
+.dev.vars*
+.sites-runtime/
+.wrangler/
+.vercel/
+*.log
+__pycache__/
+.openclaw/
