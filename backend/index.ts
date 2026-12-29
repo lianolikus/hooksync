@@ -607,7 +607,8 @@ async function signIn(req: Request, env: Env): Promise<Response> {
 export async function handleApi(req: Request, env: Env): Promise<Response> {
   const { pathname, origin } = new URL(req.url);
   const { method } = req;
-  if (pathname === '/api/_healthcheck' && method === 'GET') return json({ message: 'Success' });
+  if ((pathname === '/api/healthcheck' || pathname === '/api/_healthcheck') && method === 'GET')
+    return json({ message: 'Success' });
   // Local development only: vite dev runs with this variable after checking its
   // own demo cookie. Production never sets it, so headers cannot be spoofed.
   const owner = (await sessionOwner(env, req.headers)) || env.HOOKYARN_DEV_USER?.trim() || null;
