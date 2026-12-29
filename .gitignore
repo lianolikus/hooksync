@@ -10,3 +10,5 @@ dist/
 *.log
 __pycache__/
 .openclaw/
+.env*
+!.env.example
