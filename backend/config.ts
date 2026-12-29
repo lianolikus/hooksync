@@ -6,11 +6,12 @@ export type Env = {
   SUBTEXT_API_KEY?: string;
   // Signs the session cookie. Generate once with `openssl rand -hex 32`.
   HOOKYARN_SESSION_SECRET?: string;
-  // Shared password that unlocks AI tools and the signed-in workspace.
+  // Shared password: the legacy owner login and the invite code for sign-up.
   HOOKYARN_APP_PASSWORD?: string;
-  // Local development only. Never set this in production: it trusts a header
-  // the Vite dev middleware sets after checking its local demo cookie.
-  HOOKYARN_DEV_USER?: string;
+  // Private Vercel Blob store that holds email accounts. Both are provided by
+  // Vercel when the store is connected; without them accounts live in memory.
+  BLOB_STORE_ID?: string;
+  BLOB_READ_WRITE_TOKEN?: string;
 };
 
 export type EntrimConfig = Readonly<{

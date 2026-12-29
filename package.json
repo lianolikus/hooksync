@@ -13,6 +13,7 @@
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.2.5",
     "@fontsource-variable/fraunces": "^5.2.5",
+    "@vercel/blob": "^3.0.1",
     "lucide-react": "^0.469.0",
     "pdfjs-dist": "4.10.38",
     "react": "^19.0.0",

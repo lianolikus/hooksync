@@ -84,6 +84,9 @@ function Modal({ title, children, close }) {
   useEffect(() => {
     const d = ref.current;
     d.showModal();
+    // showModal() focuses the first focusable control (the Close button), which
+    // overrides autoFocus. Prefer the dialog's main input when it has one.
+    d.querySelector('[data-autofocus]')?.focus();
     document.body.style.overflow = 'hidden';
     return () => {
       d.close();

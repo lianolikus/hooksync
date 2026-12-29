@@ -1671,6 +1671,33 @@ select.locale {
   line-height: 1.5;
   font-size: 1rem;
 }
+.auth-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: #eff3ee;
+  border-radius: 999px;
+}
+.auth-tabs button {
+  flex: 1;
+  padding: 9px 12px;
+  border-radius: 999px;
+  font-size: .94rem;
+  font-weight: 650;
+  color: #42564d;
+}
+.auth-tabs button.active {
+  background: white;
+  color: var(--ink);
+  box-shadow: 0 1px 4px #113e3520;
+}
+.auth-form {
+  display: grid;
+  gap: 14px;
+}
+.auth-form .primary {
+  justify-content: center;
+}
 .account-loading { justify-items: center; margin: 15vh auto; padding: 18px; max-width: 440px; }
 .account-panel h3, .account-panel a {
   display: flex;

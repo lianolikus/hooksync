@@ -3,9 +3,13 @@ import { account } from './account.ts';
 import { generate, verifyKey, issueFor, type Picture } from './entrim.ts';
 import { getEntrimConfig, publicStatus, type Env } from './config.ts';
 import {
-  SESSION_COOKIE, SESSION_TTL_MS, issueToken, sessionOwner, sessionSecret, signingKey,
+  SESSION_COOKIE, SESSION_TTL_MS, issueToken, sessionDetails, sessionSecret, signingKey,
   passwordMatches, tooManyFailures, recordFailure, resetFailures, secureCookie, clearCookie,
 } from './session.ts';
+import {
+  MIN_PASSWORD, MAX_PASSWORD, normalizeEmail, normalizeName, hashEmail, findUserByHash,
+  newUser, createUser, checkPassword, burnPassword,
+} from './users.ts';
 
 function json(body: unknown, status = 200) {
   return Response.json(body, { status, headers: {
@@ -575,33 +579,115 @@ function isJson(req: Request) {
   return /^application\/json(?:;|$)/i.test(req.headers.get('content-type') || '');
 }
 
-// POST /api/auth { password } issues the signed session cookie. The password is
-// checked against the server variable; the cookie is the only proof of identity.
-async function signIn(req: Request, env: Env): Promise<Response> {
-  const url = new URL(req.url);
+async function sessionCookieResponse(env: Env, uid: string, url: URL, emailHash?: string) {
+  const secret = sessionSecret(env);
+  if (!secret) return error('Sign in is not configured on the server.', 503);
+  const token = await issueToken(await signingKey(secret), {
+    uid, iat: new Date().toISOString(), ...(emailHash ? { eh: emailHash } : {}),
+  }, SESSION_TTL_MS);
+  const response = json({ signedIn: true });
+  response.headers.set('Set-Cookie', secureCookie(SESSION_COOKIE, token, SESSION_TTL_MS / 1000, url));
+  return response;
+}
+
+// Reads a small JSON body after the same-origin and content-type checks shared
+// by the auth endpoints. Returns a Response instead of the body on failure.
+async function authBody(req: Request, url: URL): Promise<Record<string, unknown> | Response> {
   if (!sameOrigin(req, url.origin)) return error('Request denied.', 403);
   if (!isJson(req)) return error('Expected JSON.', 415);
-  let body: { password?: unknown };
   try {
-    body = await readBody(req, 4096) as { password?: unknown };
+    const body = await readBody(req, 4096);
+    return body && typeof body === 'object' && !Array.isArray(body) ? body as Record<string, unknown> : {};
   } catch {
-    return error('Check the password.', 400);
+    return error('Check the email and password.', 400);
   }
+}
+
+// POST /api/auth { password } is the legacy shared-password login (owner).
+async function signIn(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  const body = await authBody(req, url);
+  if (body instanceof Response) return body;
   const secret = sessionSecret(env);
   if (!secret || !env.HOOKYARN_APP_PASSWORD?.trim())
     return error('Sign in is not configured on the server.', 503);
   if (tooManyFailures(req.headers))
     return error('Too many attempts. Wait 15 minutes and try again.', 429);
-  const password = typeof body?.password === 'string' ? body.password.slice(0, 200) : '';
+  const password = typeof body.password === 'string' ? body.password.slice(0, MAX_PASSWORD) : '';
   if (!(await passwordMatches(env, password))) {
     recordFailure(req.headers);
     return error('Incorrect password.', 401);
   }
   resetFailures(req.headers);
-  const token = await issueToken(await signingKey(secret), { uid: 'owner', iat: new Date().toISOString() }, SESSION_TTL_MS);
-  const response = json({ signedIn: true });
-  response.headers.set('Set-Cookie', secureCookie(SESSION_COOKIE, token, SESSION_TTL_MS / 1000, url));
-  return response;
+  return sessionCookieResponse(env, 'owner', url);
+}
+
+// POST /api/auth/signup { email, password, name?, invite? } creates an email
+// account. When HOOKYARN_APP_PASSWORD is configured it doubles as the invite
+// code, so a public deployment cannot be filled with stranger accounts.
+async function signUp(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  const body = await authBody(req, url);
+  if (body instanceof Response) return body;
+  if (!sessionSecret(env)) return error('Sign in is not configured on the server.', 503);
+  if (tooManyFailures(req.headers))
+    return error('Too many attempts. Wait 15 minutes and try again.', 429);
+  const email = normalizeEmail(body.email);
+  if (!email) return error('Enter a valid email address.', 400);
+  const password = typeof body.password === 'string' ? body.password : '';
+  if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD)
+    return error('Use at least 8 characters for the password.', 400);
+  if (env.HOOKYARN_APP_PASSWORD?.trim()) {
+    const invite = typeof body.invite === 'string' ? body.invite.trim().slice(0, MAX_PASSWORD) : '';
+    if (!(await passwordMatches(env, invite))) {
+      recordFailure(req.headers);
+      return error('Check the invite code.', 401);
+    }
+  }
+  const emailHash = await hashEmail(email);
+  try {
+    if (await findUserByHash(env, emailHash))
+      return error('An account with this email already exists. Sign in instead.', 409);
+    const user = await newUser(email, password, normalizeName(body.name));
+    if ((await createUser(env, user)) === 'exists')
+      return error('An account with this email already exists. Sign in instead.', 409);
+    resetFailures(req.headers);
+    return sessionCookieResponse(env, user.id, url, emailHash);
+  } catch {
+    return error('Could not create the account. Please try again.', 503);
+  }
+}
+
+// POST /api/auth/login { email, password } signs in an email account. Unknown
+// emails burn the same PBKDF2 work and get the same message as wrong passwords.
+async function logIn(req: Request, env: Env): Promise<Response> {
+  const url = new URL(req.url);
+  const body = await authBody(req, url);
+  if (body instanceof Response) return body;
+  if (!sessionSecret(env)) return error('Sign in is not configured on the server.', 503);
+  if (tooManyFailures(req.headers))
+    return error('Too many attempts. Wait 15 minutes and try again.', 429);
+  const email = normalizeEmail(body.email);
+  const password = typeof body.password === 'string' ? body.password.slice(0, MAX_PASSWORD) : '';
+  if (!email || !password) {
+    await burnPassword(password || 'x');
+    recordFailure(req.headers);
+    return error('Incorrect email or password.', 401);
+  }
+  const emailHash = await hashEmail(email);
+  let user = null;
+  try { user = await findUserByHash(env, emailHash); } catch { return error('Could not sign in. Please try again.', 503); }
+  if (!user) {
+    await burnPassword(password);
+    recordFailure(req.headers);
+    return error('Incorrect email or password.', 401);
+  }
+  if (!(await checkPassword(password, user.password))) {
+    recordFailure(req.headers);
+    return error('Incorrect email or password.', 401);
+  }
+  resetFailures(req.headers);
+  return sessionCookieResponse(env, user.id, url, emailHash);
 }
 
 export async function handleApi(req: Request, env: Env): Promise<Response> {
@@ -609,10 +695,13 @@ export async function handleApi(req: Request, env: Env): Promise<Response> {
   const { method } = req;
   if ((pathname === '/api/healthcheck' || pathname === '/api/_healthcheck') && method === 'GET')
     return json({ message: 'Success' });
-  // Local development only: vite dev runs with this variable after checking its
-  // own demo cookie. Production never sets it, so headers cannot be spoofed.
-  const owner = (await sessionOwner(env, req.headers)) || env.HOOKYARN_DEV_USER?.trim() || null;
+  // The signed session cookie is the only identity. Accounts are "u_..." ids,
+  // the legacy shared password signs in as "owner".
+  const session = await sessionDetails(env, req.headers);
+  const owner = session?.uid || null;
   if (pathname === '/api/auth' && method === 'POST') return signIn(req, env);
+  if (pathname === '/api/auth/signup' && method === 'POST') return signUp(req, env);
+  if (pathname === '/api/auth/login' && method === 'POST') return logIn(req, env);
   if (pathname === '/api/auth/signout' && method === 'POST') {
     if (!sameOrigin(req, origin)) return error('Request denied.', 403);
     const response = json({ signedIn: false });
@@ -638,7 +727,11 @@ export async function handleApi(req: Request, env: Env): Promise<Response> {
     if (pathname === '/api/account') {
       if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length)
         return error('Invalid account request.', 400);
-      return json(await account(owner));
+      if (!session?.emailHash) return json(await account(owner));
+      const user = await findUserByHash(env, session.emailHash);
+      // A cookie for an account that no longer exists is treated as signed out.
+      if (!user || user.id !== owner) return json({ signedIn: false });
+      return json(await account(owner, { name: user.name, email: user.email, createdAt: user.createdAt }));
     }
     if (pathname === '/api/entrim') return await testConnection(env, body);
     if (pathname === '/api/captions') return await handleCaptions(body, env);

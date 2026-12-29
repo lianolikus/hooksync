@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import { Readable } from 'node:stream';
+import { randomBytes } from 'node:crypto';
 import { handleApi } from './backend/index.ts';
 
 // Local dev and preview only. In production the Vercel functions call handleApi
@@ -8,17 +9,21 @@ import { handleApi } from './backend/index.ts';
 function localApi(server) {
   // Vite only exposes VITE_* variables to the browser. Never use that prefix for these values.
   const loaded = loadEnv(server.config.mode, server.config.root, 'HOOKYARN_');
+  const blob = loadEnv(server.config.mode, server.config.root, '').BLOB_READ_WRITE_TOKEN;
   const env = {
     SUBTEXT_API_KEY: loadEnv(server.config.mode, server.config.root, 'SUBTEXT_').SUBTEXT_API_KEY,
     HOOKYARN_VAULT_KEY: loaded.HOOKYARN_VAULT_KEY,
     HOOKYARN_BASE_URL: loaded.HOOKYARN_BASE_URL,
     HOOKYARN_MODEL_ID: loaded.HOOKYARN_MODEL_ID,
-    HOOKYARN_SESSION_SECRET: loaded.HOOKYARN_SESSION_SECRET,
+    // Without a configured secret, sign local sessions with a throwaway key so
+    // the real sign-in dialog works in `npm run dev` (sessions reset on restart).
+    HOOKYARN_SESSION_SECRET: loaded.HOOKYARN_SESSION_SECRET || randomBytes(32).toString('hex'),
+    // Optional in local dev: when set in .env.local the shared password is the
+    // invite code for sign-up, like in production.
     HOOKYARN_APP_PASSWORD: loaded.HOOKYARN_APP_PASSWORD,
-    // With no password configured locally, keep `npm run dev` usable by trusting
-    // the local request only. Deployed functions never set this variable.
-    HOOKYARN_DEV_USER:
-      loaded.HOOKYARN_SESSION_SECRET && loaded.HOOKYARN_APP_PASSWORD ? '' : 'local',
+    // Accounts live in memory locally unless the linked Blob store token is in
+    // .env.local (written by `vercel env pull` / `vercel blob create-store`).
+    BLOB_READ_WRITE_TOKEN: blob,
   };
   server.middlewares.use(async (req, res, next) => {
     if (!req.url?.startsWith('/api/')) return next();

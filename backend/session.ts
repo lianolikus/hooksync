@@ -1,7 +1,9 @@
 // Server-verified sessions replace the identity headers a hosting gateway used
 // to inject. A browser cannot forge a user id by sending a header: the only
 // way to become signed in is to present a valid session cookie signed with the
-// server secret, issued by /api/auth after the app password check.
+// server secret, issued by /api/auth after a password check.
+
+import { isUserId } from './users.ts';
 
 export const SESSION_COOKIE = 'hookyarn_session';
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -77,16 +79,23 @@ export function readCookie(headers: Headers, name: string) {
   return undefined;
 }
 
-// Returns the signed-in owner id, or null. "owner" is the single shared app
-// account; the id is derived from the signing secret so it stays stable for a
-// deployment without storing anything.
-export async function sessionOwner(env: SessionSecret, headers: Headers): Promise<string | null> {
+// Returns the signed-in owner id and, for email accounts, the hash of the
+// email so the profile can be loaded without scanning the store. "owner" is
+// the shared legacy password login; an email account is "u_" plus 24 hex
+// characters. The cookie is the only proof: an id alone grants nothing.
+export type SessionDetails = { uid: string; emailHash: string | null };
+
+export async function sessionDetails(env: SessionSecret, headers: Headers): Promise<SessionDetails | null> {
   const secret = sessionSecret(env);
   if (!secret) return null;
   const key = await signingKey(secret);
   const payload = await verifyToken(key, readCookie(headers, SESSION_COOKIE));
-  if (!payload || payload.uid !== 'owner' || typeof payload.iat !== 'string') return null;
-  return payload.uid;
+  if (!payload || typeof payload.iat !== 'string') return null;
+  const uid = payload.uid;
+  if (uid === 'owner') return { uid, emailHash: null };
+  if (!isUserId(uid)) return null;
+  const emailHash = typeof payload.eh === 'string' && /^[0-9a-f]{64}$/.test(payload.eh) ? payload.eh : null;
+  return { uid, emailHash };
 }
 
 export function tokenExpiry(token: string | undefined) {
