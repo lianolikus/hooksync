@@ -56,11 +56,18 @@ async function chat(config: EntrimConfig, messages: Message[], ms: number, maxTo
     }
     const data = await response.json() as {
       choices?: { finish_reason?: string; message?: { content?: unknown } }[];
+      usage?: Record<string, unknown>;
     };
     const choice = data?.choices?.[0];
     const content = choice?.message?.content;
     if (choice?.finish_reason === 'length' || typeof content !== 'string' || !content.trim() ||
-        (key.length >= 8 && content.includes(key))) throw new ProviderError(460);
+        (key.length >= 8 && content.includes(key))) {
+      console.error('entrim-diag', JSON.stringify({
+        finish: choice?.finish_reason ?? null, contentLen: typeof content === 'string' ? content.length : null,
+        usage: data?.usage ?? null, maxTokens: maxTokens ?? null,
+      }));
+      throw new ProviderError(460);
+    }
     return content.trim();
   } catch (err) {
     if (err instanceof ProviderError) throw err;
@@ -106,8 +113,12 @@ export async function generate(config: EntrimConfig, options: {
   try {
     value = JSON.parse(answer.replace(/^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i, '$1'));
   } catch {
+    console.error('entrim-diag', JSON.stringify({ stage: 'json', len: answer.length, head: answer.slice(0, 120) }));
     throw new ProviderError(460);
   }
-  if (!matches(value, schema) || JSON.stringify(value).includes(config.key)) throw new ProviderError(460);
+  if (!matches(value, schema) || JSON.stringify(value).includes(config.key)) {
+    console.error('entrim-diag', JSON.stringify({ stage: 'schema', len: answer.length, keys: value && typeof value === 'object' ? Object.keys(value) : null }));
+    throw new ProviderError(460);
+  }
   return value;
 }
