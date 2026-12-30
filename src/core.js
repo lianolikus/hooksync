@@ -151,7 +151,7 @@ export const defaults = {
   sensitivity: 0,
   speed: 1,
   narrate: true,
-  wake: 'HookYarn',
+  wake: 'HookSync',
   commands: {},
 };
 

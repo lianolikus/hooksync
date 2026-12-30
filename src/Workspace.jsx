@@ -27,11 +27,15 @@ import {
   Volume2,
   X,
   Play,
+  History,
+  MessageCircleQuestion,
+  Calculator,
+  Users,
 } from 'lucide-react';
 import { patterns, defaults, readState, run, expand } from './core';
 import { Art, Logo, Rays } from './Art';
 import { Review, Profile, GuidePhotos } from './Review';
-import { original, copyGuestFiles } from './source';
+import { original, copyGuestFiles, picture } from './source';
 import { AccountPanel } from './Account';
 import { workspaceKey } from './session';
 import { timeLabel } from './pattern';
@@ -39,27 +43,36 @@ import { lang, switchLanguage, languages, t } from './i18n';
 import { Entrim } from './Entrim';
 import { Assist } from './Assist';
 import { Hands, useHands } from './Hands';
+import { ExplainRow } from './Explain';
+import { Journal, YarnCalculator } from './Tools';
+import { Social } from './Social';
+import { pushSnapshot, restoreSnapshot } from './journal';
 
 const nav = [
   ['Workspace', LayoutGrid],
   ['My projects', FolderOpen],
   ['Patterns', BookOpen],
   ['Stitch rescue', LifeBuoy],
+  ['Community', Users],
 ];
 const tools = [
   ['rescue', 'Stitch rescue', 'Spot mistakes and find the smallest fix.'],
   ['import', 'Import pattern', 'Turn photos, PDFs or YouTube videos into steps.'],
   ['generate', 'Generate pattern', 'Describe your idea and create a custom guide.'],
+  ['yarn', 'Yarn calculator', 'Estimate yarn, skeins and weight for your project.'],
 ];
 const titles = {
   rescue: 'Stitch rescue',
   import: 'Import pattern',
   generate: 'Generate pattern',
+  yarn: 'Yarn calculator',
+  journal: 'Project journal',
+  explain: 'Explain this row',
   new: 'New project',
   manual: 'Blank project',
   hands: 'Hands-free mode',
   settings: 'Settings',
-  account: 'HookYarn',
+  account: 'HookSync',
   reset: 'Reset stitches?',
   remove: 'Delete project?',
   forget: 'Delete pattern?',
@@ -353,7 +366,7 @@ function Shelf({ items, open, remove, projects = false }) {
   );
 }
 
-function Guide({ p, action, modal, go, hands }) {
+function Guide({ p, action, modal, go, hands, addPhoto }) {
   const [all, setAll] = useState(false);
   const current = p.rows[p.row - 1];
   return (
@@ -427,6 +440,20 @@ function Guide({ p, action, modal, go, hands }) {
                 </button>
               </div>
               <div className="actions">
+                <button className="link" onClick={() => modal('explain')}>
+                  <MessageCircleQuestion size={16} />
+                  {tr('Explain this row')}
+                </button>
+                <button className="link" onClick={() => modal('journal')}>
+                  <History size={16} />
+                  {tr('Journal')}
+                </button>
+                <button className="link" onClick={() => modal('yarn')}>
+                  <Calculator size={16} />
+                  {tr('Yarn calculator')}
+                </button>
+              </div>
+              <div className="actions">
                 <button
                   className="outline"
                   disabled={p.row === 1}
@@ -462,6 +489,23 @@ function Guide({ p, action, modal, go, hands }) {
         <Profile pattern={p} />
         {p.approximate && <small>{tr('Photo estimate. Try a swatch before using these stitch counts.')}</small>}
         <p>{tr(p.notes || 'Add materials or notes in Edit project.')}</p>
+        <div className="flow progress-photo">
+          {p.progressPhoto && (
+            <img src={p.progressPhoto} alt={tr('Progress photo')} style={{ maxWidth: '100%', borderRadius: 12 }} />
+          )}
+          <label className="outline" style={{ cursor: 'pointer' }}>
+            {tr('Add progress photo')}
+            <input
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => {
+                if (e.target.files?.[0]) addPhoto(e.target.files[0]);
+                e.target.value = '';
+              }}
+            />
+          </label>
+        </div>
         {p.video && (
           <a
             className="link"
@@ -522,7 +566,33 @@ export default function Workspace({ account }) {
   function change(patch) {
     setState((old) => ({
       ...old,
-      projects: old.projects.map((x) => (x.id === old.active ? { ...x, ...patch } : x)),
+      projects: old.projects.map((x) => {
+        if (x.id !== old.active) return x;
+        const next = { ...x, ...patch };
+        const tracked = ['row', 'done', 'notes', 'hook', 'yarn', 'size', 'progressPhoto'].some(
+          (k) => k in patch
+        );
+        return tracked ? { ...next, journal: pushSnapshot(x.journal, next) } : next;
+      }),
+    }));
+  }
+  async function addPhoto(file) {
+    if (!p || !file) return;
+    try {
+      const photo = await picture(file);
+      change({ progressPhoto: 'data:' + photo.mimeType + ';base64,' + photo.data });
+    } catch {
+      setStorageWarn(true);
+    }
+  }
+  function restore(snap) {
+    if (!p) return;
+    const next = restoreSnapshot(p, snap);
+    setState((old) => ({
+      ...old,
+      projects: old.projects.map((x) =>
+        x.id === old.active ? { ...next, journal: pushSnapshot(x.journal, next) } : x
+      ),
     }));
   }
   const hands = useHands(state, update, action);
@@ -680,7 +750,7 @@ export default function Workspace({ account }) {
         <div className="wrap bar">
           <button className="brand" onClick={() => go('Workspace')}>
             <Logo />
-            {tr('HookYarn')}
+            {tr('HookSync')}
           </button>
           <nav>
             {nav.map(([name, I]) => (
@@ -747,7 +817,7 @@ export default function Workspace({ account }) {
           </p>
         )}
         {page === 'Guide' && p ? (
-          <Guide {...{ p, action, modal, go, hands }} />
+          <Guide {...{ p, action, modal, go, hands, addPhoto }} />
         ) : (
           <>
             <div className="heading">
@@ -757,6 +827,8 @@ export default function Workspace({ account }) {
                     {tr('My workspace')}
                     <Rays />
                   </>
+                ) : page === 'Community' ? (
+                  tr('Community')
                 ) : (
                   tr(page)
                 )}
@@ -857,7 +929,7 @@ export default function Workspace({ account }) {
                 )}
                 <section className="block">
                   <h2>{tr('Quick tools')}</h2>
-                  <div className="tools">{tr(quick)}</div>
+                  <div className="tools">{quick}</div>
                 </section>
                 <section className="block">
                   <div className="between">
@@ -870,9 +942,11 @@ export default function Workspace({ account }) {
                   <Shelf items={library.slice(0, 3)} open={preview} />
                 </section>
               </>
+            ) : page === 'Community' ? (
+              <Social state={state} update={update} p={p} />
             ) : (
               <>
-                {!projects && <div className="tools">{tr(quick.slice(1))}</div>}
+                {!projects && <div className="tools">{quick.slice(1)}</div>}
                 <label className="search">
                   <Search />
                   <input
@@ -913,6 +987,15 @@ export default function Workspace({ account }) {
           {['rescue', 'generate', 'import'].includes(dialog) && (account.signedIn
             ? <Assist mode={dialog} project={p} add={add} close={close} />
             : <AccountPanel account={account} view={dialog} onGuest={close} />
+          )}
+          {dialog === 'yarn' && <YarnCalculator project={p} />}
+          {dialog === 'journal' && p && <Journal project={p} restore={restore} />}
+          {dialog === 'explain' && p && (
+            <ExplainRow
+              row={(p.rows[p.row - 1] || {}).instruction || ''}
+              index={p.row}
+              close={close}
+            />
           )}
           {dialog === 'new' && (
             <div className="flow options">

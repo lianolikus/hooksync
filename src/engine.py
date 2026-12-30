@@ -1,4 +1,4 @@
-"""HookYarn's local pattern, counter and signal model. Runs in CPython or Skulpt."""
+"""HookSync's local pattern, counter and signal model. Runs in CPython or Skulpt."""
 
 
 def advance(row, stitch, targets, change, automatic):

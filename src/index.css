@@ -519,6 +519,73 @@ small {
 .hat {
   background: #fbe6da;
 }
+.yarn {
+  background: #e3efe6;
+}
+.social-card {
+  min-height: 112px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.social-card.current {
+  outline: 2px solid var(--green);
+}
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 14px;
+}
+.gallery-grid figure {
+  position: relative;
+  margin: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #f6f1e7;
+  padding-bottom: 8px;
+}
+.gallery-grid img,
+.gallery-grid .no-photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #6b7c70;
+}
+.gallery-grid figcaption {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 10px 0;
+}
+.gallery-grid .icon {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+.social-page .row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.social-page .row input {
+  flex: 1;
+}
+.stitch-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 6px;
+}
+.friend {
+  align-items: center;
+  gap: 10px;
+}
+.progress-photo img {
+  display: block;
+}
 .import,
 .square {
   background: #ede9f9;

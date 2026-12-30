@@ -65,7 +65,7 @@ export function Entrim() {
         </>
       ) : (
         <>
-          <small>{t('HookYarn uses the server key. Testing sends “Hello” to Entrim and may use credits.')}</small>
+          <small>{t('HookSync uses the server key. Testing sends “Hello” to Entrim and may use credits.')}</small>
           <button type="button" className="outline" disabled={busy} onClick={() => connect(true)}>
             <RefreshCw className={busy ? 'spin' : ''}/>{t(busy ? 'Testing connection…' : 'Test connection')}
           </button>

@@ -313,6 +313,13 @@ export function Review({ initial, input, back, commit, library = false }) {
         <small>{tr('A dash means the captions do not confirm a total for this step. Set a target manually if needed.')}</small>
       )}
       {p.approximate && <p className="note">{tr('Photo estimate. Try a swatch before using these stitch counts.')}</p>}
+      {(p.estimate || sizeChanged) && (
+        <p className="warning" role="status">
+          {tr(
+            'A simple rescale is not always enough. Check the shaping, armholes, neckline, repeats and corner counts before you start.'
+          )}
+        </p>
+      )}
       {source && <SizeOptions {...{ source, size, table, setTable, setSize }} />}
       {source && (
         <details className="resize">
@@ -500,7 +507,7 @@ export function Review({ initial, input, back, commit, library = false }) {
       {warning && (
         <p className="warning" role="alert">
           {tr(warning)}
-          {warning === t('Sign in to use HookYarn.') && <SignInLink />}
+          {warning === t('Sign in to use HookSync.') && <SignInLink />}
         </p>
       )}
       {busy && (

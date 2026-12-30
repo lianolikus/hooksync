@@ -182,16 +182,29 @@ export function Assist({ mode, project, add, close }) {
     try {
       if (rescue) {
         data.images = [await picture(file)];
-        if (project && useContext)
+        if (project && useContext) {
+          const here = project.rows[project.row - 1];
+          const previous = project.row > 1 ? project.rows[project.row - 2] : null;
           data.source =
-            'Row ' +
+            'Project: ' +
+            project.name +
+            '. Row ' +
             project.row +
+            ' of ' +
+            project.rows.length +
             ': ' +
-            project.rows[project.row - 1].instruction +
-            ' Target: ' +
-            project.rows[project.row - 1].count +
+            here.instruction +
+            '. Target: ' +
+            here.count +
             ', counted: ' +
-            project.stitch;
+            project.stitch +
+            (previous
+              ? '. Previous row ' + (project.row - 1) + ': ' + previous.instruction + '. Target: ' + previous.count
+              : '') +
+            (here.count && project.stitch
+              ? '. Difference: ' + (project.stitch - here.count)
+              : '');
+        }
         setBusy('Checking the stitches');
         const { result: r } = await request('assist', data);
         if (!r?.finding || !r?.steps?.length) throw Error(t('Check failed. Try again.'));
@@ -352,7 +365,7 @@ export function Assist({ mode, project, add, close }) {
             </label>
             <small>
               {tr(
-                'Paste a public tutorial link. HookYarn will look for captions with timestamps.'
+                'Paste a public tutorial link. HookSync will look for captions with timestamps.'
               )}
             </small>
             <details className="resize" ref={subtitleOptions}>
@@ -490,19 +503,19 @@ export function Assist({ mode, project, add, close }) {
           </label>
         )}
         <small>
-          {tr('HookYarn sends submitted material to Entrim for analysis.')}{' '}
+          {tr('HookSync sends submitted material to Entrim for analysis.')}{' '}
           {tr(
             rescue
               ? 'Confirm the count before pulling any yarn.'
               : tab === 'YouTube'
-                ? 'If YouTube does not return captions, HookYarn sends the video ID and language to Subtext.'
+                ? 'If YouTube does not return captions, HookSync sends the video ID and language to Subtext.'
                 : 'Finished-piece photos produce estimates.'
           )}
         </small>
         {issue && (
           <div className="warning" role="alert">
             {tr(issue)}
-            {issue === t('Sign in to use HookYarn.') && <SignInLink />}
+            {issue === t('Sign in to use HookSync.') && <SignInLink />}
           </div>
         )}
         <button className="primary full">

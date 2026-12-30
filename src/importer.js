@@ -158,6 +158,17 @@ export async function makeGuide(input, size = '', table = 0, estimate = '') {
   };
 }
 
+export async function explainRow(row, context = '') {
+  const { result } = await request('assist', {
+    mode: 'explain',
+    source: String(row || '').slice(0, 4000),
+    notes: String(context || '').slice(0, 1800),
+  });
+  if (!result?.explanation?.trim() || !Array.isArray(result?.steps))
+    throw Error(t('Check failed. Try again.'));
+  return result;
+}
+
 export async function checkGuide(rows) {
   const issues = [];
   let start = 0;

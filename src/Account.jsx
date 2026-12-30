@@ -70,7 +70,7 @@ function AuthForm({ onGuest, view }) {
   const googleHref = '/api/auth/google' + (view && view !== 'account' ? '?next=' + encodeURIComponent(view) : '');
   return (
     <div className="account-panel">
-      <h3><CircleUserRound />{t('Sign in to HookYarn')}</h3>
+      <h3><CircleUserRound />{t('Sign in to HookSync')}</h3>
       <p>{t('Use your Google account or an email and password to unlock the AI tools. Your projects stay in this browser.')}</p>
       <a className="outline google-button" href={googleHref} onClick={(e) => { if (google === false) e.preventDefault(); }}>
         <GoogleMark />

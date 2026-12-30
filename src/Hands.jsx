@@ -357,7 +357,7 @@ export function Hands({ hands, state, update, project, close }) {
           value={state.wake}
           onChange={(e) => update({ wake: e.target.value })}
           onBlur={() => {
-            if (!/[a-zа-яіїєґё0-9]/i.test(state.wake)) update({ wake: 'HookYarn' });
+            if (!/[a-zа-яіїєґё0-9]/i.test(state.wake)) update({ wake: 'HookSync' });
           }}
         />
       </label>
