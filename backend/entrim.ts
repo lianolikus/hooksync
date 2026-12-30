@@ -10,9 +10,11 @@ type Schema = {
 
 class ProviderError extends Error {
   statusCode: number;
-  constructor(status: number) {
+  diag?: string;
+  constructor(status: number, diag?: string) {
     super('Entrim request failed');
     this.statusCode = status;
+    this.diag = diag;
   }
 }
 
@@ -66,7 +68,9 @@ async function chat(config: EntrimConfig, messages: Message[], ms: number, maxTo
         finish: choice?.finish_reason ?? null, contentLen: typeof content === 'string' ? content.length : null,
         usage: data?.usage ?? null, maxTokens: maxTokens ?? null,
       }));
-      throw new ProviderError(460);
+      throw new ProviderError(460, 'chat finish=' + JSON.stringify(choice?.finish_reason ?? null) +
+        ' len=' + (typeof content === 'string' ? content.length : 'non-string') +
+        ' usage=' + JSON.stringify(data?.usage ?? null));
     }
     return content.trim();
   } catch (err) {
@@ -114,11 +118,11 @@ export async function generate(config: EntrimConfig, options: {
     value = JSON.parse(answer.replace(/^\x60{3}(?:json)?\s*([\s\S]*?)\s*\x60{3}$/i, '$1'));
   } catch {
     console.error('entrim-diag', JSON.stringify({ stage: 'json', len: answer.length, head: answer.slice(0, 120) }));
-    throw new ProviderError(460);
+    throw new ProviderError(460, 'json len=' + answer.length + ' head=' + JSON.stringify(answer.slice(0, 160)));
   }
   if (!matches(value, schema) || JSON.stringify(value).includes(config.key)) {
     console.error('entrim-diag', JSON.stringify({ stage: 'schema', len: answer.length, keys: value && typeof value === 'object' ? Object.keys(value) : null }));
-    throw new ProviderError(460);
+    throw new ProviderError(460, 'schema len=' + answer.length + ' keys=' + JSON.stringify(value && typeof value === 'object' ? Object.keys(value) : value));
   }
   return value;
 }
