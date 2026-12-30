@@ -542,8 +542,7 @@ async function assist(body: unknown, env: Env) {
     }
     return json({ result });
   } catch (exception) {
-    const diag = (exception as { diag?: string })?.diag;
-    return json({ unavailable: fromVideo, issue: issueFor(exception, images.length > 0), ...(diag && { diag }) });
+    return json({ unavailable: fromVideo, issue: issueFor(exception, images.length > 0) });
   }
 }
 
