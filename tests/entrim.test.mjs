@@ -216,3 +216,11 @@ test('Scan imports discard nonexistent rows and reserve enough tokens for instru
   assert.equal(options.thinking.type,'disabled');
   assert.ok(options.max_tokens >= 7600);
 });
+
+test('Text imports disable model thinking so the whole token budget goes to the answer', async t => {
+  const mock = t.mock.method(globalThis, 'fetch', async () => ok({ ...guide, issues: [] }));
+  await call(env, 'assist', { mode: 'import', source: 'Swatch. Work 8 sc.' });
+  const options = JSON.parse(mock.mock.calls[0].arguments[1].body);
+  assert.equal(options.thinking.type, 'disabled');
+  assert.ok(options.max_tokens >= 7600);
+});

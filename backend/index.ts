@@ -493,7 +493,10 @@ async function assist(body: unknown, env: Env) {
       prompt: JSON.stringify({ task: mode, notes, source: cues.indexed }),
       images,
       // Keep enough output for long caption sequences and image analysis.
-      concise: fromVideo || images.length > 0,
+      // DeepSeek V4 reasoning also counts toward max_tokens: on a text import it
+      // can spend the whole 9000-token budget thinking and return empty content
+      // (finish_reason=length). Disable thinking there like for photos/video.
+      concise: fromVideo || images.length > 0 || mode === 'import',
       maxTokens: check ? 3800 : isRescue ? 3200 : 9000,
       // Vercel stops this function at 300 s. Leave a margin for the response
       // instead of cutting a large import off at 65 s while Entrim still works.
