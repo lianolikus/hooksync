@@ -6,8 +6,9 @@ export type Env = {
   SUBTEXT_API_KEY?: string;
   // Signs the session cookie. Generate once with `openssl rand -hex 32`.
   HOOKYARN_SESSION_SECRET?: string;
-  // Shared password: the legacy owner login and the invite code for sign-up.
-  HOOKYARN_APP_PASSWORD?: string;
+  // Google OAuth client (type Web). Both must be set for Google sign-in.
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
   // Private Vercel Blob store that holds email accounts. Both are provided by
   // Vercel when the store is connected; without them accounts live in memory.
   BLOB_STORE_ID?: string;

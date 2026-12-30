@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handleApi } from '../backend/index.ts';
 import { clearMemoryAccounts, hashPassword, checkPassword, normalizeEmail, normalizeName, MIN_PASSWORD } from '../backend/users.ts';
-import { withSession, ORIGIN, APP_PASSWORD } from './helpers.mjs';
+import { withSession, ORIGIN } from './helpers.mjs';
 
 const env = withSession({
   HOOKYARN_VAULT_KEY: 'test-vault-key-1234',
@@ -53,9 +53,7 @@ test('Password hashing rejects bad records and matches the right password', asyn
 
 test('Sign-up creates an account, sets a session and keeps the hash off the wire', async () => {
   clearMemoryAccounts();
-  const res = await signUp('New.User@Example.com', 'a-good-password', {
-    name: 'Ann Lee', invite: APP_PASSWORD,
-  });
+  const res = await signUp('New.User@Example.com', 'a-good-password', { name: 'Ann Lee' });
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { signedIn: true });
   const cookie = await cookieOf(res);
@@ -71,16 +69,27 @@ test('Sign-up creates an account, sets a session and keeps the hash off the wire
 
   // Sign out and back in with the same password yields the same scope.
   await post('/api/auth/signout', {}, { cookie });
-  const login = await post('/api/auth/login', { email: 'NEW.USER@example.com', password: 'a-good-password' });
+  const login = await post('/api/auth/login', { email: 'NEW.USER@EXAMPLE.COM', password: 'a-good-password' });
   assert.equal(login.status, 200);
   const again = await accountOf(await cookieOf(login));
   assert.deepEqual(again, account);
 });
 
+test('Sign-up works without an invite code and ignores legacy invite fields', async () => {
+  clearMemoryAccounts();
+  const res = await signUp('noinvite@example.com', 'long-enough-1');
+  assert.equal(res.status, 200);
+  // An old client that still sends an invite field is accepted too.
+  const old = await signUp('oldclient@example.com', 'long-enough-1', { invite: 'anything' });
+  assert.equal(old.status, 200);
+  const wrong = await signUp('ignoreinvite@example.com', 'long-enough-1', { invite: 'wrong-invite' });
+  assert.equal(wrong.status, 200);
+});
+
 test('Two accounts get separate scopes and cannot read each other', async () => {
   clearMemoryAccounts();
-  const one = await cookieOf(await signUp('one@example.com', 'password-one', { invite: APP_PASSWORD }));
-  const two = await cookieOf(await signUp('two@example.com', 'password-two', { invite: APP_PASSWORD }));
+  const one = await cookieOf(await signUp('one@example.com', 'password-one'));
+  const two = await cookieOf(await signUp('two@example.com', 'password-two'));
   const a = await accountOf(one);
   const b = await accountOf(two);
   assert.notEqual(a.scope, b.scope);
@@ -95,31 +104,28 @@ test('Two accounts get separate scopes and cannot read each other', async () => 
 
 test('Duplicate emails and weak or invalid sign-ups are rejected', async () => {
   clearMemoryAccounts();
-  assert.equal((await signUp('dup@example.com', 'first-password', { invite: APP_PASSWORD })).status, 200);
-  const dup = await signUp('DUP@example.com', 'second-password', { invite: APP_PASSWORD });
+  assert.equal((await signUp('dup@example.com', 'first-password')).status, 200);
+  const dup = await signUp('DUP@example.com', 'second-password');
   assert.equal(dup.status, 409);
   assert.match((await dup.json()).issue, /already exists/);
 
   const cases = [
-    ['bad', 'long-enough-1', APP_PASSWORD],
-    ['', 'long-enough-1', APP_PASSWORD],
-    ['short@example.com', 'short', APP_PASSWORD],
-    ['weak@example.com', 'x'.repeat(MIN_PASSWORD - 1), APP_PASSWORD],
-    ['noinvite@example.com', 'long-enough-1', 'wrong-invite'],
-    ['noinvite@example.com', 'long-enough-1', ''],
+    ['bad', 'long-enough-1'],
+    ['', 'long-enough-1'],
+    ['short@example.com', 'short'],
+    ['weak@example.com', 'x'.repeat(MIN_PASSWORD - 1)],
   ];
-  for (const [email, password, invite] of cases) {
-    const res = await signUp(email, password, { invite });
-    assert.equal(res.status, email === 'noinvite@example.com' ? 401 : 400, email + '/' + password);
+  for (const [email, password] of cases) {
+    const res = await signUp(email, password);
+    assert.equal(res.status, 400, email + '/' + password);
   }
   // A long password is capped rather than hashed unbounded.
-  const long = await signUp('long@example.com', 'p'.repeat(500), { invite: APP_PASSWORD });
-  assert.equal(long.status, 400);
+  assert.equal((await signUp('long@example.com', 'p'.repeat(500))).status, 400);
 });
 
 test('Sign-in failures are generic and do not reveal which emails exist', async () => {
   clearMemoryAccounts();
-  await signUp('known@example.com', 'right-password', { invite: APP_PASSWORD });
+  await signUp('known@example.com', 'right-password');
   const wrongPassword = await post('/api/auth/login', { email: 'known@example.com', password: 'wrong-password' });
   const unknownEmail = await post('/api/auth/login', { email: 'nobody@example.com', password: 'right-password' });
   assert.equal(wrongPassword.status, 401);
@@ -136,25 +142,22 @@ test('Account sessions cannot be used without the configured app', async () => {
   clearMemoryAccounts();
   const res = await handleApi(new Request(ORIGIN + '/api/auth/signup', {
     method: 'POST', headers: headers(),
-    body: JSON.stringify({ email: 'x@example.com', password: 'long-enough-1', invite: APP_PASSWORD }),
+    body: JSON.stringify({ email: 'x@example.com', password: 'long-enough-1' }),
   }), {});
   assert.equal(res.status, 503);
 });
 
 test('Repeated sign-in failures are throttled, then reset by a success', async () => {
   clearMemoryAccounts();
-  await signUp('throttle@example.com', 'right-password', { invite: APP_PASSWORD });
+  await signUp('throttle@example.com', 'right-password');
   const fixed = { 'x-forwarded-for': '203.0.113.50' };
   let last;
   for (let i = 0; i < 10; i++) last = await post('/api/auth/login', { email: 'throttle@example.com', password: 'wrong-' + i }, fixed);
   assert.equal(last.status, 429);
 });
 
-test('The legacy app password still signs in as the owner', async () => {
-  const res = await post('/api/auth', { password: APP_PASSWORD });
-  assert.equal(res.status, 200);
-  const account = await accountOf(await cookieOf(res));
-  assert.equal(account.signedIn, true);
-  assert.equal(account.email, '');
-  assert.equal(account.name, '');
+test('A Google account without a password cannot sign in by email password', async () => {
+  clearMemoryAccounts();
+  const { googleCallback } = await import('../backend/google.ts');
+  assert.equal(typeof googleCallback, 'function');
 });

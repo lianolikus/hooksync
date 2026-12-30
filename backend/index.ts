@@ -4,8 +4,9 @@ import { generate, verifyKey, issueFor, type Picture } from './entrim.ts';
 import { getEntrimConfig, publicStatus, type Env } from './config.ts';
 import {
   SESSION_COOKIE, SESSION_TTL_MS, issueToken, sessionDetails, sessionSecret, signingKey,
-  passwordMatches, tooManyFailures, recordFailure, resetFailures, secureCookie, clearCookie,
+  tooManyFailures, recordFailure, resetFailures, secureCookie, clearCookie,
 } from './session.ts';
+import { googleStart, googleCallback, googleConfig } from './google.ts';
 import {
   MIN_PASSWORD, MAX_PASSWORD, normalizeEmail, normalizeName, hashEmail, findUserByHash,
   newUser, createUser, checkPassword, burnPassword,
@@ -17,6 +18,9 @@ function json(body: unknown, status = 200) {
   } });
 }
 const error = (issue: string, status: number) => json({ issue }, status);
+// Time budget for one /api/assist call. The Vercel function is cut off at
+// 300 s; a large valid import can take longer than a minute to generate.
+const ASSIST_BUDGET_MS = 290000;
 
 const contract = {
   system:
@@ -491,12 +495,14 @@ async function assist(body: unknown, env: Env) {
       // Keep enough output for long caption sequences and image analysis.
       concise: fromVideo || images.length > 0,
       maxTokens: check ? 3800 : isRescue ? 3200 : 9000,
-      timeout: Math.max(1000, 65000 - (Date.now() - started)),
+      // Vercel stops this function at 300 s. Leave a margin for the response
+      // instead of cutting a large import off at 65 s while Entrim still works.
+      timeout: Math.max(1000, ASSIST_BUDGET_MS - (Date.now() - started)),
     });
     let result = await (fromVideo ? retryBusy(run, started) : run());
     if (minimum && result?.groups?.length) {
       const tooShort = (groups: Group[]) => groups.reduce((sum, g) => sum + g.repeat, 0) < minimum;
-      if (tooShort(result.groups) && Date.now() - started < 30000)
+      if (tooShort(result.groups) && Date.now() - started < ASSIST_BUDGET_MS - 60000)
         result = await run(' The previous draft lost rows. Include all ' + minimum + ' numbered rows. Expand every repeat and count again before replying.');
       if (tooShort(result.groups)) return json({ issue: incomplete(input.lang) });
     }
@@ -603,28 +609,8 @@ async function authBody(req: Request, url: URL): Promise<Record<string, unknown>
   }
 }
 
-// POST /api/auth { password } is the legacy shared-password login (owner).
-async function signIn(req: Request, env: Env): Promise<Response> {
-  const url = new URL(req.url);
-  const body = await authBody(req, url);
-  if (body instanceof Response) return body;
-  const secret = sessionSecret(env);
-  if (!secret || !env.HOOKYARN_APP_PASSWORD?.trim())
-    return error('Sign in is not configured on the server.', 503);
-  if (tooManyFailures(req.headers))
-    return error('Too many attempts. Wait 15 minutes and try again.', 429);
-  const password = typeof body.password === 'string' ? body.password.slice(0, MAX_PASSWORD) : '';
-  if (!(await passwordMatches(env, password))) {
-    recordFailure(req.headers);
-    return error('Incorrect password.', 401);
-  }
-  resetFailures(req.headers);
-  return sessionCookieResponse(env, 'owner', url);
-}
-
-// POST /api/auth/signup { email, password, name?, invite? } creates an email
-// account. When HOOKYARN_APP_PASSWORD is configured it doubles as the invite
-// code, so a public deployment cannot be filled with stranger accounts.
+// POST /api/auth/signup { email, password, name? } creates an email account.
+// There is no invite code; the Google button is the other way to sign up.
 async function signUp(req: Request, env: Env): Promise<Response> {
   const url = new URL(req.url);
   const body = await authBody(req, url);
@@ -637,13 +623,6 @@ async function signUp(req: Request, env: Env): Promise<Response> {
   const password = typeof body.password === 'string' ? body.password : '';
   if (password.length < MIN_PASSWORD || password.length > MAX_PASSWORD)
     return error('Use at least 8 characters for the password.', 400);
-  if (env.HOOKYARN_APP_PASSWORD?.trim()) {
-    const invite = typeof body.invite === 'string' ? body.invite.trim().slice(0, MAX_PASSWORD) : '';
-    if (!(await passwordMatches(env, invite))) {
-      recordFailure(req.headers);
-      return error('Check the invite code.', 401);
-    }
-  }
   const emailHash = await hashEmail(email);
   try {
     if (await findUserByHash(env, emailHash))
@@ -677,7 +656,7 @@ async function logIn(req: Request, env: Env): Promise<Response> {
   const emailHash = await hashEmail(email);
   let user = null;
   try { user = await findUserByHash(env, emailHash); } catch { return error('Could not sign in. Please try again.', 503); }
-  if (!user) {
+  if (!user || !user.password) {
     await burnPassword(password);
     recordFailure(req.headers);
     return error('Incorrect email or password.', 401);
@@ -695,11 +674,11 @@ export async function handleApi(req: Request, env: Env): Promise<Response> {
   const { method } = req;
   if ((pathname === '/api/healthcheck' || pathname === '/api/_healthcheck') && method === 'GET')
     return json({ message: 'Success' });
-  // The signed session cookie is the only identity. Accounts are "u_..." ids,
-  // the legacy shared password signs in as "owner".
+  // The signed session cookie is the only identity. Accounts are "u_..." ids.
   const session = await sessionDetails(env, req.headers);
   const owner = session?.uid || null;
-  if (pathname === '/api/auth' && method === 'POST') return signIn(req, env);
+  if (pathname === '/api/auth/google' && method === 'GET') return googleStart(req, env);
+  if (pathname === '/api/auth/google/callback' && method === 'GET') return googleCallback(req, env);
   if (pathname === '/api/auth/signup' && method === 'POST') return signUp(req, env);
   if (pathname === '/api/auth/login' && method === 'POST') return logIn(req, env);
   if (pathname === '/api/auth/signout' && method === 'POST') {
@@ -709,7 +688,11 @@ export async function handleApi(req: Request, env: Env): Promise<Response> {
     return response;
   }
   if (pathname === '/api/auth' && method === 'GET')
-    return json({ configured: !!sessionSecret(env) && !!env.HOOKYARN_APP_PASSWORD?.trim(), signedIn: !!owner });
+    return json({
+      configured: !!sessionSecret(env), google: !!googleConfig(env) && !!sessionSecret(env), signedIn: !!owner,
+    });
+  // The old shared app-password endpoint is gone; /api/auth only reports status.
+  if (pathname === '/api/auth') return error('Method not allowed.', 405);
   if (pathname === '/api/entrim' && method === 'GET')
     return json(publicStatus(getEntrimConfig(env), !!owner));
   if (!owner && pathname === '/api/account' && method === 'POST') return json({ signedIn: false });

@@ -8,7 +8,7 @@ const failed = 'Could not load the Entrim settings. Please try again.';
 export function SignInLink({ settings = false }) {
   return (
     <button type="button" className="entrim-signin link" onClick={() => requestSignIn(settings ? 'entrim' : '')}>
-      {t('Sign in with password')}
+      {t('Sign in')}
     </button>
   );
 }

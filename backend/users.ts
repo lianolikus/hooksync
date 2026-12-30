@@ -1,8 +1,10 @@
 import { get, put } from '@vercel/blob';
 import type { Env } from './config.ts';
 
-// Email accounts live in a private Vercel Blob store: one JSON document per
-// email, named by a hash of the address so the store never lists mailboxes.
+// Accounts live in a private Vercel Blob store: one JSON document per email,
+// named by a hash of the address so the store never lists mailboxes. An
+// account created with Google has no password; an account created by email
+// has only a PBKDF2 hash. An email account can link a Google sign-in later.
 // Local development and tests use an in-process map instead (no Blob
 // credentials configured), so accounts created there reset on restart.
 
@@ -13,8 +15,11 @@ export const PASSWORD_ITERATIONS = 600000;
 
 export type PasswordHash = { salt: string; hash: string; iterations: number };
 export type UserRecord = {
-  id: string; email: string; name: string; createdAt: string; password: PasswordHash;
+  id: string; email: string; name: string; createdAt: string;
+  password?: PasswordHash; googleSub?: string;
 };
+
+export const GOOGLE_SUB = /^[A-Za-z0-9_-]{5,255}$/;
 
 const enc = new TextEncoder();
 
@@ -107,6 +112,11 @@ export async function newUser(email: string, password: string, name: string): Pr
   };
 }
 
+// A Google account has no password: the Google subject is the only credential.
+export function newGoogleUser(email: string, googleSub: string, name: string): UserRecord {
+  return { id: newUserId(), email, name, createdAt: new Date().toISOString(), googleSub };
+}
+
 // One JSON document per email. The local map keeps the serialized text so reads
 // behave like the remote store (fresh objects, no shared mutation).
 const memory = new Map<string, string>();
@@ -134,10 +144,13 @@ function parseRecord(text: string): UserRecord | null {
   const user = value as Partial<UserRecord> | null;
   if (!user || typeof user !== 'object' || !isUserId(user.id) ||
       typeof user.email !== 'string' || !user.email || typeof user.name !== 'string' ||
-      typeof user.createdAt !== 'string' || !user.password || typeof user.password !== 'object' ||
-      typeof user.password.salt !== 'string' || typeof user.password.hash !== 'string' ||
-      typeof user.password.iterations !== 'number')
+      typeof user.createdAt !== 'string')
     return null;
+  const pw = user.password;
+  const hasPassword = !!pw && typeof pw === 'object' &&
+    typeof pw.salt === 'string' && typeof pw.hash === 'string' && typeof pw.iterations === 'number';
+  const hasGoogle = typeof user.googleSub === 'string' && GOOGLE_SUB.test(user.googleSub);
+  if (!hasPassword && !hasGoogle) return null;
   return user as UserRecord;
 }
 
@@ -151,6 +164,21 @@ export async function findUserByHash(env: Env, emailHash: string): Promise<UserR
   const result = await get(pathOf(emailHash), { ...blobOptions(env), useCache: false });
   if (!result?.stream) return null;
   return parseRecord(await new Response(result.stream).text());
+}
+
+// Overwrites an existing document, for example to attach a Google subject to
+// an email account. Path stays the email hash, so the account is unchanged.
+export async function saveUser(env: Env, record: UserRecord): Promise<void> {
+  const key = await hashEmail(record.email);
+  const text = JSON.stringify(record);
+  if (!usesBlob(env)) {
+    memory.set(key, text);
+    return;
+  }
+  await put(pathOf(key), text, {
+    ...blobOptions(env), addRandomSuffix: false, allowOverwrite: true,
+    contentType: 'application/json', cacheControlMaxAge: 60,
+  });
 }
 
 export async function findUser(env: Env, email: string) {

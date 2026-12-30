@@ -1435,6 +1435,42 @@
     "Пароль",
     "Пароль"
   ],
+  "Use your Google account or an email and password to unlock the AI tools. Your projects stay in this browser.": [
+    "Используйте аккаунт Google или почту с паролем, чтобы открыть ИИ-инструменты. Проекты остаются в этом браузере.",
+    "Використовуйте акаунт Google або пошту з паролем, щоб відкрити ШІ-інструменти. Проєкти залишаються в цьому браузері."
+  ],
+  "Continue with Google": [
+    "Продолжить с Google",
+    "Продовжити з Google"
+  ],
+  "Sign up with Google": [
+    "Зарегистрироваться через Google",
+    "Зареєструватися через Google"
+  ],
+  "or": [
+    "или",
+    "або"
+  ],
+  "Google sign-in is not configured on the server.": [
+    "Вход через Google не настроен на сервере.",
+    "Вхід через Google не налаштовано на сервері."
+  ],
+  "Google sign-in is not configured on the server. Use email and password for now.": [
+    "Вход через Google не настроен на сервере. Пока используйте почту и пароль.",
+    "Вхід через Google не налаштовано на сервері. Поки використовуйте пошту й пароль."
+  ],
+  "Google sign-in was cancelled.": [
+    "Вход через Google отменён.",
+    "Вхід через Google скасовано."
+  ],
+  "Could not sign in with Google. Please try again.": [
+    "Не удалось войти через Google. Попробуйте снова.",
+    "Не вдалося увійти через Google. Спробуйте ще раз."
+  ],
+  "This email already has a different Google account linked.": [
+    "С этой почтой уже связан другой аккаунт Google.",
+    "З цією поштою вже пов’язано інший акаунт Google."
+  ],
   "Sign in with password": [
     "Войти по паролю",
     "Увійти за паролем"
@@ -1507,10 +1543,6 @@
     "Создаём аккаунт…",
     "Створюємо акаунт…"
   ],
-  "Sign in with app password": [
-    "Войти с паролем приложения",
-    "Увійти з паролем застосунку"
-  ],
   "Incorrect email or password.": [
     "Неверная почта или пароль.",
     "Невірна пошта або пароль."
@@ -1522,10 +1554,6 @@
   "An account with this email already exists. Sign in instead.": [
     "Аккаунт с этой почтой уже существует. Войдите.",
     "Акаунт із цією поштою вже існує. Увійдіть."
-  ],
-  "Check the invite code.": [
-    "Проверьте код приглашения.",
-    "Перевірте код запрошення."
   ],
   "Check the email and password.": [
     "Проверьте почту и пароль.",

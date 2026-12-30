@@ -9,6 +9,7 @@ import { handleApi } from './backend/index.ts';
 function localApi(server) {
   // Vite only exposes VITE_* variables to the browser. Never use that prefix for these values.
   const loaded = loadEnv(server.config.mode, server.config.root, 'HOOKYARN_');
+  const googleEnv = loadEnv(server.config.mode, server.config.root, 'GOOGLE_');
   const blob = loadEnv(server.config.mode, server.config.root, '').BLOB_READ_WRITE_TOKEN;
   const env = {
     SUBTEXT_API_KEY: loadEnv(server.config.mode, server.config.root, 'SUBTEXT_').SUBTEXT_API_KEY,
@@ -18,9 +19,10 @@ function localApi(server) {
     // Without a configured secret, sign local sessions with a throwaway key so
     // the real sign-in dialog works in `npm run dev` (sessions reset on restart).
     HOOKYARN_SESSION_SECRET: loaded.HOOKYARN_SESSION_SECRET || randomBytes(32).toString('hex'),
-    // Optional in local dev: when set in .env.local the shared password is the
-    // invite code for sign-up, like in production.
-    HOOKYARN_APP_PASSWORD: loaded.HOOKYARN_APP_PASSWORD,
+    // Optional in local dev: Google OAuth client for the “Continue with Google” button.
+    // The redirect URI is http://127.0.0.1:<port>/api/auth/google/callback in Google Cloud.
+    GOOGLE_CLIENT_ID: googleEnv.GOOGLE_CLIENT_ID,
+    GOOGLE_CLIENT_SECRET: googleEnv.GOOGLE_CLIENT_SECRET,
     // Accounts live in memory locally unless the linked Blob store token is in
     // .env.local (written by `vercel env pull` / `vercel blob create-store`).
     BLOB_READ_WRITE_TOKEN: blob,

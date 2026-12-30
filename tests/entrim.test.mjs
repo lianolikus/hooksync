@@ -196,6 +196,17 @@ test('A photo without written directions cannot establish exact hook or size',as
   assert.equal(result.hook,'');
   assert.deepEqual(result.sizes,[]);
 });
+test('A large import gets the long function budget, not the old 65 second cutoff', async t => {
+  const seen = [];
+  const original = AbortSignal.timeout;
+  t.mock.method(AbortSignal, 'timeout', (ms) => { seen.push(ms); return original(ms); });
+  t.mock.method(globalThis, 'fetch', async () => ok(guide));
+  const result = await call(env, 'assist', { mode: 'import', source: 'Swatch. Work 8 sc.' });
+  assert.deepEqual(result.result, guide);
+  assert.ok(seen.length > 0);
+  assert.ok(seen.at(-1) > 200000 && seen.at(-1) <= 290000, 'assist timeout ' + seen.at(-1));
+});
+
 test('Scan imports discard nonexistent rows and reserve enough tokens for instructions', async t => {
   const bad={row:32,reason:'nonexistent',count:30,instruction:'Turn.'};
   const mock=t.mock.method(globalThis,'fetch',async()=>ok({...guide,issues:[bad]}));

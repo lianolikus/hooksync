@@ -33,7 +33,7 @@ function constantTimeEqual(a: string, b: string) {
   return diff === 0;
 }
 
-export type SessionSecret = { HOOKYARN_SESSION_SECRET?: string; HOOKYARN_APP_PASSWORD?: string };
+export type SessionSecret = { HOOKYARN_SESSION_SECRET?: string };
 
 export function sessionSecret(env: SessionSecret) {
   const secret = env.HOOKYARN_SESSION_SECRET?.trim() || '';
@@ -79,9 +79,8 @@ export function readCookie(headers: Headers, name: string) {
   return undefined;
 }
 
-// Returns the signed-in owner id and, for email accounts, the hash of the
-// email so the profile can be loaded without scanning the store. "owner" is
-// the shared legacy password login; an email account is "u_" plus 24 hex
+// Returns the signed-in account id and the hash of the email so the profile
+// can be loaded without scanning the store. An account is "u_" plus 24 hex
 // characters. The cookie is the only proof: an id alone grants nothing.
 export type SessionDetails = { uid: string; emailHash: string | null };
 
@@ -92,7 +91,6 @@ export async function sessionDetails(env: SessionSecret, headers: Headers): Prom
   const payload = await verifyToken(key, readCookie(headers, SESSION_COOKIE));
   if (!payload || typeof payload.iat !== 'string') return null;
   const uid = payload.uid;
-  if (uid === 'owner') return { uid, emailHash: null };
   if (!isUserId(uid)) return null;
   const emailHash = typeof payload.eh === 'string' && /^[0-9a-f]{64}$/.test(payload.eh) ? payload.eh : null;
   return { uid, emailHash };
@@ -108,15 +106,6 @@ export function tokenExpiry(token: string | undefined) {
   } catch {
     return 0;
   }
-}
-
-// Compare the submitted password to the configured one without leaking length.
-export async function passwordMatches(env: SessionSecret, submitted: string) {
-  const expected = env.HOOKYARN_APP_PASSWORD?.trim() || '';
-  if (!expected || !submitted) return false;
-  const key = await signingKey('hookyarn-password-compare');
-  const [a, b] = await Promise.all([sign(key, submitted), sign(key, expected)]);
-  return constantTimeEqual(a, b);
 }
 
 export function secureCookie(name: string, value: string, maxAgeSeconds: number, url: URL) {

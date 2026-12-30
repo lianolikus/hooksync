@@ -28,17 +28,6 @@ function authRequest(path, payload) {
   });
 }
 
-// The legacy shared-password login, kept for deployments that still use it.
-export async function signIn(password, signal) {
-  const response = await fetch('/api/auth', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ password }), redirect: 'error', cache: 'no-store', signal,
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw Error(result.issue || 'Could not sign in. Please try again.');
-  return result;
-}
-
 export async function signInAccount(email, password) {
   const response = await authRequest('/api/auth/login', { email, password });
   const result = await response.json().catch(() => ({}));
@@ -46,8 +35,8 @@ export async function signInAccount(email, password) {
   return result;
 }
 
-export async function signUpAccount(email, password, name, invite) {
-  const response = await authRequest('/api/auth/signup', { email, password, name, invite });
+export async function signUpAccount(email, password, name) {
+  const response = await authRequest('/api/auth/signup', { email, password, name });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw Error(result.issue || 'Could not create the account. Please try again.');
   return result;

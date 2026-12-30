@@ -12,6 +12,6 @@ for (const match of html.matchAll(/(?:href|src)="\/(assets\/[^"]+)"/g)) {
 for (const file of files.filter(x => x.endsWith('.js'))) {
   const contents = await readFile('dist/client/assets/' + file, 'utf8');
   assert.doesNotMatch(contents,
-    /OPENAI_API_KEY|HOOKYARN_(?:VAULT_KEY|BASE_URL|MODEL_ID|SESSION_SECRET|APP_PASSWORD)|ENTRIM_API_KEY|SUBTEXT_API_KEY|api\.entrim\.ai/);
+    /OPENAI_API_KEY|GOOGLE_CLIENT_(?:ID|SECRET)|HOOKYARN_(?:VAULT_KEY|BASE_URL|MODEL_ID|SESSION_SECRET|APP_PASSWORD)|ENTRIM_API_KEY|SUBTEXT_API_KEY|api\.entrim\.ai/);
 }
 console.log('Client assets, references and browser bundles checked.');

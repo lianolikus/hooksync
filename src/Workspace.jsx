@@ -909,7 +909,7 @@ export default function Workspace({ account }) {
       </main>
       {dialog && (
         <Modal key={dialog} title={tr(dialog === 'row' && p?.video ? 'Edit step' : titles[dialog])} close={close}>
-          {dialog === 'account' && <AccountPanel account={account} onGuest={close} view="" />}
+          {dialog === 'account' && <AccountPanel account={account} onGuest={close} view="account" />}
           {['rescue', 'generate', 'import'].includes(dialog) && (account.signedIn
             ? <Assist mode={dialog} project={p} add={add} close={close} />
             : <AccountPanel account={account} view={dialog} onGuest={close} />

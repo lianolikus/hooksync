@@ -1698,6 +1698,33 @@ select.locale {
 .auth-form .primary {
   justify-content: center;
 }
+.google-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 12px 22px;
+  border-radius: 30px;
+  font-weight: 650;
+  text-decoration: none;
+  color: var(--ink);
+}
+.google-button svg { flex: none; }
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #52645c;
+  font-size: .9rem;
+}
+.auth-or::before, .auth-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #d5ded6;
+}
+.auth-or span { text-transform: lowercase; }
 .account-loading { justify-items: center; margin: 15vh auto; padding: 18px; max-width: 440px; }
 .account-panel h3, .account-panel a {
   display: flex;
