@@ -37,7 +37,7 @@ function back(url: URL, reason: string) {
   return new Response(null, { status: 302, headers: { Location: new URL('/?auth=' + reason, url.origin).href } });
 }
 
-function redirect(url: URL, location: string, cookies: string[]) {
+function redirect(location: string, cookies: string[]) {
   const headers = new Headers({ Location: location, 'Cache-Control': 'no-store' });
   for (const cookie of cookies) headers.append('Set-Cookie', cookie);
   return new Response(null, { status: 302, headers });
@@ -77,7 +77,7 @@ export async function googleStart(req: Request, env: Env): Promise<Response> {
   authorize.searchParams.set('scope', 'openid email profile');
   authorize.searchParams.set('state', state);
   authorize.searchParams.set('prompt', 'select_account');
-  return redirect(url, authorize.href, [secureCookie(OAUTH_COOKIE, token, STATE_TTL_MS / 1000, url)]);
+  return redirect(authorize.href, [secureCookie(OAUTH_COOKIE, token, STATE_TTL_MS / 1000, url)]);
 }
 
 async function exchange(config: GoogleConfig, code: string, url: URL) {
@@ -136,8 +136,8 @@ export async function googleCallback(req: Request, env: Env): Promise<Response> 
   const clear = clearCookie(OAUTH_COOKIE, url);
   const google = googleConfig(env);
   const secret = sessionSecret(env);
-  if (!google || !secret) return redirect(url, new URL('/?auth=unconfigured', url.origin).href, [clear]);
-  const failed = (reason: string) => redirect(url, new URL('/?auth=' + reason, url.origin).href, [clear]);
+  if (!google || !secret) return redirect(new URL('/?auth=unconfigured', url.origin).href, [clear]);
+  const failed = (reason: string) => redirect(new URL('/?auth=' + reason, url.origin).href, [clear]);
   if (url.searchParams.get('error')) return failed(url.searchParams.get('error') === 'access_denied' ? 'denied' : 'failed');
   const state = url.searchParams.get('state') || '';
   const code = url.searchParams.get('code') || '';
@@ -173,7 +173,7 @@ export async function googleCallback(req: Request, env: Env): Promise<Response> 
   const next = typeof payload.next === 'string' && NEXT_VIEWS.includes(payload.next)
     ? (payload.next === 'account' ? '/' : '/?setup=' + payload.next)
     : '/';
-  return redirect(url, new URL(next, url.origin).href, [
+  return redirect(new URL(next, url.origin).href, [
     clear, secureCookie(SESSION_COOKIE, session, SESSION_TTL_MS / 1000, url),
   ]);
 }
